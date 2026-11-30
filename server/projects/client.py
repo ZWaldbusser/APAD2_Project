@@ -283,9 +283,10 @@ def _budget_request(data):
     return {"orgId": data["orgId"], "budget": budget, "items": validated}
 
 
-def _get_budget_context_rest(data):
+def _get_budget_context_rest(data, *, timeout_seconds=None):
+    options = {} if timeout_seconds is None else {"timeout_seconds": timeout_seconds}
     try:
-        status, payload = projects_rest.call("POST", "/get_budget_context", data=data)
+        status, payload = projects_rest.call("POST", "/get_budget_context", data=data, **options)
     except projects_rest.ProjectsServiceError as error:
         raise ProjectsServiceError(str(error), error.status_code) from error
 
@@ -335,20 +336,30 @@ def _get_budget_context_rest(data):
     }
 
 
-def get_budget_context(data):
+def get_budget_context(data, *, timeout_seconds=None):
     data = _budget_request(data)
+    deadline = None if timeout_seconds is None else time.monotonic() + timeout_seconds
     if os.getenv("PROJECTS_API_BASE_URL", "").strip():
         try:
-            return _get_budget_context_rest(data)
+            # Reserve time for gRPC when the caller has a shared deadline.
+            rest_timeout = None if timeout_seconds is None else timeout_seconds / 2
+            return _get_budget_context_rest(data, timeout_seconds=rest_timeout)
         except ProjectsServiceError as error:
             if error.status_code < 500:
                 raise
             # Estimates are read-only. Retain the gRPC path during REST outages.
 
+    options = {}
+    if deadline is not None:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise ProjectsServiceError("Projects budget context timed out", 504)
+        options["timeout_seconds"] = remaining
+
     items = [messages.BudgetItem(**item) for item in data["items"]]
     resp = call("GetBudgetContext", messages.GetBudgetContextRequest(
         org_id=data["orgId"], budget=float(data["budget"]), items=items,
-    ))
+    ), **options)
     return 200, {
         "success": True,
         "orgId": resp.org_id,

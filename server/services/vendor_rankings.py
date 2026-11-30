@@ -10,6 +10,7 @@ from users import client as users
 from users.vendor_directory import vendor_name_key
 
 _CENT = Decimal("0.01")
+_BENCHMARK_TIMEOUT = 8
 # Procurement values outside the exact whole-cent range are not meaningful estimates.
 _MAX_DOLLARS = Decimal(2**53 - 1) / 100
 
@@ -56,7 +57,7 @@ def _benchmark(agency, budget, name, quantity):
             "orgId": agency,
             "budget": budget,
             "items": [{"description": name, "quantity": quantity}],
-        })
+        }, timeout_seconds=_BENCHMARK_TIMEOUT)
     except projects.ProjectsServiceError:
         return {"status": "unavailable"}
 
