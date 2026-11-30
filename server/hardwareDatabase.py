@@ -112,7 +112,7 @@ def checkin_hardware(name, quantity, project_id, user_id, hardware_id=None):
     if not hardware_id and not hardware:
         return False, "Hardware set not found"
     records = hardware_grpc.outstanding_checkouts(
-        hardware_id or hardware.id, project_id, user_id,
+        hardware_id or hardware.id, project_id,
     )
     # Reject an excessive return before mutating any checkout.
     if sum(record.quantity - record.returned for record in records) < quantity:

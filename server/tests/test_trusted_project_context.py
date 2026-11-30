@@ -213,5 +213,70 @@ class TrustedProjectContextTests(unittest.TestCase):
         rest.assert_called_once()
 
 
+    def test_delete_delegates_deallocation_to_grpc_server(self):
+        """Delete route must NOT call hardware_db; the gRPC server handles deallocation."""
+        project = messages.GetProjectResponse(project_info=messages.Project(
+            org_id="AUS", project_id="P1", project_name="My project",
+            creator_id="user-1",
+        ))
+
+        def project_call(method, request, **kw):
+            if method == "GetProject":
+                return project
+            if method == "DeleteProject":
+                return messages.DeleteProjectResponse(success=True)
+            raise AssertionError(f"Unexpected call: {method}")
+
+        with patch.object(projects, "call", side_effect=project_call) as provider, \
+             patch.object(hardware.hardware_grpc, "call") as hw_provider:
+            response = self.http.post(
+                "/api/projects-service/projects/delete_project",
+                headers=self.headers,
+                json={"projectId": "P1"},
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json.get("success"))
+        hw_provider.assert_not_called()
+        delete_call = [c for c in provider.call_args_list if c.args[0] == "DeleteProject"]
+        self.assertEqual(len(delete_call), 1)
+        self.assertEqual(delete_call[0].args[1].user_id, "user-1")
+
+    def test_delete_non_creator_is_rejected(self):
+        project = messages.GetProjectResponse(project_info=messages.Project(
+            org_id="AUS", project_id="P1", project_name="Their project",
+            creator_id="user-2",
+        ))
+        with patch.object(projects, "call", return_value=project) as provider:
+            response = self.http.post(
+                "/api/projects-service/projects/delete_project",
+                headers=self.headers,
+                json={"projectId": "P1"},
+            )
+        self.assertEqual(response.status_code, 403)
+
+    def test_delete_propagates_grpc_precondition_failure(self):
+        """When hardware is checked out, gRPC returns FAILED_PRECONDITION (409)."""
+        project = messages.GetProjectResponse(project_info=messages.Project(
+            org_id="AUS", project_id="P1", project_name="My project",
+            creator_id="user-1",
+        ))
+
+        def project_call(method, request, **kw):
+            if method == "GetProject":
+                return project
+            if method == "DeleteProject":
+                raise projects.ProjectsServiceError("Hardware is still checked out", 409)
+            raise AssertionError(f"Unexpected call: {method}")
+
+        with patch.object(projects, "call", side_effect=project_call):
+            response = self.http.post(
+                "/api/projects-service/projects/delete_project",
+                headers=self.headers,
+                json={"projectId": "P1"},
+            )
+        self.assertEqual(response.status_code, 409)
+        self.assertIn("checked out", response.json.get("error", ""))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -195,7 +195,7 @@ function ProjectRecord({ orgId, projectId, profile, back }) {
       <div className="workspace-page-heading">
         <div>
           <p className="workspace-eyebrow">
-            {agencyNames[orgId]} · {projectId}
+            {agencyNames[orgId]}
           </p>
           <h1>{project.projectName}</h1>
           <p>Project details and shared resources, in one place.</p>
@@ -210,10 +210,6 @@ function ProjectRecord({ orgId, projectId, profile, back }) {
           </p>
           <dl className="workspace-facts">
             <div>
-              <dt>Project ID</dt>
-              <dd>{projectId}</dd>
-            </div>
-            <div>
               <dt>Agency</dt>
               <dd>
                 {agencyNames[orgId]} ({orgId})
@@ -221,7 +217,7 @@ function ProjectRecord({ orgId, projectId, profile, back }) {
             </div>
             <div>
               <dt>Created by</dt>
-              <dd>{project.creatorId ?? "Not provided"}</dd>
+              <dd>{String(project.creatorId) === profile.id ? profile.name : project.creatorId ?? "Not provided"}</dd>
             </div>
             <div>
               <dt>Project budget</dt>
@@ -250,9 +246,9 @@ function ProjectRecord({ orgId, projectId, profile, back }) {
             {members.map((id) => (
               <li key={id}>
                 <span className="workspace-avatar" aria-hidden="true">
-                  {String(id).slice(0, 1).toUpperCase()}
+                  {(String(id) === profile.id ? profile.name : String(id)).slice(0, 1).toUpperCase()}
                 </span>
-                <span>{id}</span>
+                <span>{String(id) === profile.id ? profile.name : id}</span>
                 {String(id) === profile.id && (
                   <span className="workspace-muted">You</span>
                 )}

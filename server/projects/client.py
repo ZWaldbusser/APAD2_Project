@@ -36,6 +36,7 @@ _HTTP_STATUS = {
     grpc.StatusCode.NOT_FOUND: 404,
     grpc.StatusCode.ALREADY_EXISTS: 409,
     grpc.StatusCode.UNAVAILABLE: 503,
+    grpc.StatusCode.DEADLINE_EXCEEDED: 504,
     grpc.StatusCode.INTERNAL: 500,
 }
 
@@ -401,7 +402,7 @@ def query_hardware_project(project_id, org_id):
         raise ProjectsServiceError("Project context could not be verified", 503)
     _, payload = search_projects({"projectId": project_id})
     matches = payload["projectList"]
-    if len(matches) != 1 or matches[0]["orgId"] != org_id:
+    if any(m["orgId"] != org_id for m in matches):
         raise ProjectsServiceError(
             "Equipment is unavailable for this project until its agency mapping is resolved", 409,
         )
