@@ -17,10 +17,12 @@ import Integration from "./pages/Integration";
 import ProjectDetail from "./pages/ProjectDetail";
 import WorkspaceProvider from "./context/WorkspaceProvider";
 import WorkspaceLayout from "./components/WorkspaceLayout";
+import OfflineStatus from './components/OfflineStatus';
 
 function App() {
   return (
     <AuthProvider>
+      <OfflineStatus />
       <BrowserRouter>
         <Routes>
           <Route element={<AuthLayout />}>

@@ -15,8 +15,14 @@ the Projects gRPC and budget REST APIs, and the Hardware gRPC API.
    `python -m pip install -r server/requirements.txt`.
 3. Run `npm run dev` from the repository root.
 
-Vite reads the root `.env`. `VITE_API_BASE_URL` points to Flask (locally
-`http://127.0.0.1:5050`). In production, leave it empty for same-origin requests.
+Vite reads the root `.env`. `VITE_API_BASE_URL` points the development/preview proxy
+to Flask (locally `http://127.0.0.1:5050`). Browser requests use same-origin `/api`
+locally, including production-build previews. Hosted Flask builds also use same-origin
+requests; local loopback settings are never embedded as browser API destinations.
+For an intentionally separate public backend, set `VITE_PUBLIC_API_BASE_URL` to its
+HTTPS origin and configure that backend's CORS. Existing non-loopback
+`VITE_API_BASE_URL` values remain supported in production. `VITE_API_PROXY_TARGET`
+can override the local proxy destination independently.
 Restart Vite/rebuild after changing Vite variables. Users/MFA, Projects and Hardware
 always use real adapters: their browser mocks, demo accounts and review-scenario
 controls have been removed. Old `VITE_USE_MOCKS`/`VITE_MOCK_DELAY_MS` settings are
@@ -64,6 +70,11 @@ vendor directory. Removing uses the vendor ID from the signed-in watchlist. Conf
 `VENDORS_GRPC_TARGET` if the team's deployed directory changes.
 
 ## Service boundaries
+
+The production app is installable and supports offline Projects/Hardware reads and
+persistent check-in/check-out queuing. Users and login remain network-only. See
+[offline setup, installation and replay storage](docs/offline-pwa.md), including the
+durable MongoDB requirement for Heroku and other ephemeral deployments.
 
 - `client/src/services/http.js`: shared browser HTTP/session transport.
 - `client/src/services/projects.js`: Projects API operations.

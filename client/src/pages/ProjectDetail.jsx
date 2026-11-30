@@ -18,6 +18,7 @@ import {
 import WorkspaceState from "../components/WorkspaceState";
 import ProjectEquipment from "../components/ProjectEquipment";
 import Swal from "sweetalert2";
+import OfflineProjects from '../components/OfflineProjects';
 
 function ProjectRecord({ orgId, projectId, profile, back }) {
   const navigate = useNavigate();
@@ -346,6 +347,7 @@ export default function ProjectDetail() {
           back={back}
         />
       )}
+      {profile.status === 'error' && <OfflineProjects orgId={orgId} projectId={projectId} />}
     </main>
   );
 }

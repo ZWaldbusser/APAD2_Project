@@ -10,6 +10,7 @@ import {
   projectPath,
 } from "../projectContext";
 import WorkspaceState from "../components/WorkspaceState";
+import OfflineProjects from '../components/OfflineProjects';
 
 function AgencyProjects({ agency, userId }) {
   const [params, setParams] = useSearchParams();
@@ -276,6 +277,7 @@ export default function ProjectDashboard() {
           userId={profile.value.id}
         />
       )}
+      {profile.status === 'error' && <OfflineProjects />}
     </main>
   );
 }

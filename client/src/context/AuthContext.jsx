@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { clearFreshness } from "../services/freshness";
 import { AuthContext } from "./useAuth";
+import { clearOfflineSession } from '../services/offline';
 
 export function AuthProvider({ children }) {
   const [token, setToken] = useState(localStorage.getItem("token"));
@@ -12,6 +13,7 @@ export function AuthProvider({ children }) {
   };
 
   const logout = () => {
+    void clearOfflineSession(token).catch(() => {});
     clearFreshness();
     localStorage.removeItem("token");
     sessionStorage.removeItem("mfaToken");

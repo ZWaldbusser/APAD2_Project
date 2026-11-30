@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { hardware } from "../services";
 import "../styles/ResourceRental.css";
+import { pendingWrites } from '../services/offline';
 
 function ResourceRental() {
   const { projectId } = useParams();
@@ -16,8 +17,25 @@ function ResourceRental() {
 
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [queuedHardware, setQueuedHardware] = useState([]);
 
   const fetchRows = useCallback(() => hardware.getProjectHardware(projectId), [projectId]);
+
+  useEffect(() => {
+    let active = true;
+    const refreshQueue = () => pendingWrites().then((rows) => {
+      if (active) setQueuedHardware(rows.filter((row) => row.body.projectId === projectId).map((row) => row.body.hardwareId));
+    }).catch(() => {});
+    const refreshRows = () => fetchRows().then((rows) => { if (active) setHardwareList(rows); }).catch(() => {});
+    refreshQueue();
+    window.addEventListener('offline-data-changed', refreshQueue);
+    window.addEventListener('rentals-synced', refreshRows);
+    return () => {
+      active = false;
+      window.removeEventListener('offline-data-changed', refreshQueue);
+      window.removeEventListener('rentals-synced', refreshRows);
+    };
+  }, [projectId, fetchRows]);
 
   useEffect(() => {
     let active = true;
@@ -49,17 +67,21 @@ function ResourceRental() {
     setBusy(true);
     setPendingAction({ id: item.hardware_id, action });
     try {
-      await hardware.responseData(await hardware[action]({
+      const result = await hardware.responseData(await hardware[action]({
         name: item.name,
         hardwareId: item.hardware_id,
         quantity,
         projectId,
         orgId,
       }));
-      setHardwareList(await fetchRows());
       setCheckinQty({});
       setCheckoutQty({});
+      if (result.queued) {
+        setSuccess(`${quantity} ${quantity === 1 ? 'unit' : 'units'} of ${item.name}: ${isCheckin ? 'check-in' : 'check-out'} saved on this device, awaiting server confirmation.`);
+        return;
+      }
       setSuccess(`${quantity} ${quantity === 1 ? "unit" : "units"} of ${item.name} checked ${isCheckin ? "in" : "out"}.`);
+      try { setHardwareList(await fetchRows()); } catch { setError('Action confirmed. Could not refresh quantities; refresh before another action.'); }
     } catch (err) {
       // A return can span several RPCs; reload after errors to show completed writes.
       try { setHardwareList(await fetchRows()); } catch { /* Keep the original action error. */ }
@@ -151,17 +173,17 @@ function ResourceRental() {
                               max={limit}
                               placeholder="Qty"
                               required
-                              disabled={busy || limit === 0}
+                              disabled={busy || limit === 0 || queuedHardware.includes(hw.hardware_id)}
                               value={values[hw.hardware_id] ?? ""}
                               aria-describedby={`${action}-hint-${hw.hardware_id}`}
                               onChange={(event) => setValues({ ...values, [hw.hardware_id]: event.target.value })}
                             />
-                            <button className={`${action}-submit-btn`} disabled={busy || !Number.isInteger(quantity) || quantity < 1 || quantity > limit}>
+                            <button className={`${action}-submit-btn`} disabled={busy || queuedHardware.includes(hw.hardware_id) || !Number.isInteger(quantity) || quantity < 1 || quantity > limit}>
                               {isPending ? "Updating..." : label}
                             </button>
                           </div>
                           <span className="resource-action-hint" id={`${action}-hint-${hw.hardware_id}`}>
-                            {limit === 0 ? (isCheckin ? "Nothing to return" : "None available") : `Up to ${limit} ${isCheckin ? "to return" : "available"}`}
+                            {queuedHardware.includes(hw.hardware_id) ? 'Awaiting server confirmation' : limit === 0 ? (isCheckin ? "Nothing to return" : "None available") : `Up to ${limit} ${isCheckin ? "to return" : "available"}`}
                           </span>
                         </form>
                       </td>

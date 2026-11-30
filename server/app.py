@@ -137,6 +137,14 @@ def update_watchlist_vendor():
 
 # Hardware routes (view hardware, checkout, check-in)
 
+def rental_replay_options(data):
+    request_id = data.get('requestId')
+    if request_id is None:
+        return {}
+    if not isinstance(request_id, str) or not 1 <= len(request_id) <= 128:
+        reject('requestId must be a string of 1 to 128 characters')
+    return {'request_id': request_id, 'agency': request.agency_code}
+
 @app.route("/api/hardware", methods=["POST"])
 def get_hardware():
     try:
@@ -171,6 +179,7 @@ def checkout_hardware():
     success, message = hardware_db.checkout_hardware(
         data["name"], data["quantity"], data["projectId"], request.user_id,
         hardware_id=data.get("hardwareId"),
+        **rental_replay_options(data),
     )
 
     if not success:
@@ -197,6 +206,7 @@ def checkin_hardware():
     success, message = hardware_db.checkin_hardware(
         data["name"], data["quantity"], data["projectId"], request.user_id,
         hardware_id=data.get("hardwareId"),
+        **rental_replay_options(data),
     )
 
     if not success:

@@ -1,0 +1,5 @@
+.offline-status { padding: 10px 16px; background: #fff7ed; color: #763c12; border-bottom: 1px solid #fed7aa; font-size: .875rem; overflow-wrap: anywhere; }
+.offline-status:has(div:empty):not(:has(button, details)) { display: none; }
+.offline-status p { margin: 6px 0; }
+.offline-status button { margin: 6px 10px 2px 0; padding: 7px 12px; background: white; color: #763c12; border: 1px solid #bf5700; border-radius: 6px; cursor: pointer; }
+.offline-status summary { cursor: pointer; margin-top: 8px; }

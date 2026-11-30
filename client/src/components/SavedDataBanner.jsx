@@ -14,7 +14,7 @@ export default function SavedDataBanner() {
       <span>
         {services.join(" and ")} could not provide fresh data. Some information may have changed.
         {oldest && <> Oldest snapshot: <time dateTime={oldest.toISOString()}>{oldest.toLocaleString()}</time>.</>}
-        {" "}Refresh the page to try again. Changes still require live services.
+        {" "}Refresh to try again. Check-in and check-out can be queued on this device; other changes require live services.
       </span>
     </aside>
   );

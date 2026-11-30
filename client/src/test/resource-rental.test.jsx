@@ -56,3 +56,14 @@ test("unavailable actions explain why they are disabled", async () => {
   expect(screen.getByRole("button", { name: "Check In" })).toBeDisabled();
   expect(screen.getByRole("button", { name: "Check Out" })).toBeDisabled();
 });
+
+test('a queued checkout is labelled pending and leaves confirmed quantities unchanged', async () => {
+  hardware.responseData.mockResolvedValue({ queued: true });
+  const user = userEvent.setup();
+  openEquipment();
+  await user.type(await screen.findByRole('spinbutton', { name: 'Check-out quantity for Laptops' }), '2');
+  await user.click(screen.getByRole('button', { name: 'Check Out' }));
+  expect(await screen.findByRole('status')).toHaveTextContent('saved on this device, awaiting server confirmation');
+  expect(hardware.getProjectHardware).toHaveBeenCalledTimes(1);
+  expect(screen.getByText('Up to 7 available')).toBeInTheDocument();
+});

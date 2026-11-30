@@ -1,4 +1,4 @@
-// Response freshness only; browser storage never contains API snapshots.
+// Freshness warnings for server snapshots and browser IndexedDB fallback.
 let entries = {};
 const listeners = new Set();
 const notify = () => listeners.forEach((listener) => listener());

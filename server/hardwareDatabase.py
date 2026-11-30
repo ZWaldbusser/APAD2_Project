@@ -2,6 +2,8 @@
 
 from hardware import client as hardware_grpc
 from hardware import hardware_pb2 as messages
+from rental_replay import replay, rental_key
+import json
 
 def _hardware_to_dict(item):
     return {
@@ -93,7 +95,18 @@ def set_allocation(hardware_id, project_id, data):
     return 200, _hardware_to_dict(result)
 
 
-def checkout_hardware(name, quantity, project_id, user_id, hardware_id=None):
+def checkout_hardware(name, quantity, project_id, user_id, hardware_id=None, request_id=None, agency=None):
+    if request_id:
+        def prepare():
+            hardware = hardware_grpc.find_hardware(name) if not hardware_id else None
+            if not hardware_id and not hardware:
+                raise hardware_grpc.HardwareServiceError('Hardware set not found', 404)
+            return [('CreateCheckout', messages.CreateCheckoutRequest(
+                hardware_id=hardware_id or hardware.id, project_id=project_id,
+                user_id=str(user_id), quantity=quantity, reason=f'Project {project_id} checkout',
+            ))]
+        replay(rental_key(user_id, agency, request_id), json.dumps(['checkout', name, quantity, project_id, hardware_id]), prepare)
+        return True, 'Checkout successful'
     hardware = hardware_grpc.find_hardware(name) if not hardware_id else None
     if not hardware_id and not hardware:
         return False, "Hardware set not found"
@@ -107,7 +120,27 @@ def checkout_hardware(name, quantity, project_id, user_id, hardware_id=None):
     return True, "Checkout successful"
 
 
-def checkin_hardware(name, quantity, project_id, user_id, hardware_id=None):
+def checkin_hardware(name, quantity, project_id, user_id, hardware_id=None, request_id=None, agency=None):
+    if request_id:
+        def prepare():
+            hardware = hardware_grpc.find_hardware(name) if not hardware_id else None
+            if not hardware_id and not hardware:
+                raise hardware_grpc.HardwareServiceError('Hardware set not found', 404)
+            records = hardware_grpc.outstanding_checkouts(hardware_id or hardware.id, project_id, user_id)
+            if sum(record.quantity - record.returned for record in records) < quantity:
+                raise hardware_grpc.HardwareServiceError('Cannot return more than this project has checked out', 400)
+            remaining, plan = quantity, []
+            for record in records:
+                amount = min(remaining, record.quantity - record.returned)
+                if amount > 0:
+                    plan.append(('ReturnCheckout', messages.ReturnCheckoutRequest(
+                        checkout_id=record.id, expected_version=record.version,
+                        reason=f'Project {project_id} check-in', quantity=amount,
+                    )))
+                    remaining -= amount
+            return plan
+        replay(rental_key(user_id, agency, request_id), json.dumps(['checkin', name, quantity, project_id, hardware_id]), prepare)
+        return True, 'Check-in successful'
     hardware = hardware_grpc.find_hardware(name) if not hardware_id else None
     if not hardware_id and not hardware:
         return False, "Hardware set not found"
