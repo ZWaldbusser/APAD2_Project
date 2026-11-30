@@ -48,7 +48,7 @@ class VendorRankingTests(unittest.TestCase):
         )
         self.hardware_call.return_value = self.availability
 
-    def projects_response(self, method, request):
+    def projects_response(self, method, request, **_options):
         if method == "GetProject":
             return projects.GetProjectResponse(project_info=projects.Project(
                 project_id="P1", project_name="Library", org_id="AUS",
@@ -98,7 +98,7 @@ class VendorRankingTests(unittest.TestCase):
             response = self.compare(budget=5000, userId="other")
             budget_call.assert_called_once_with("POST", "/get_budget_context", data={
                 "orgId": "AUS", "budget": 1000, "items": [item],
-            })
+            }, timeout_seconds=4)
         self.assertEqual(self.project_call.call_count, 1)
         self.assertEqual(response.status_code, 200)
         result = response.json
@@ -132,7 +132,7 @@ class VendorRankingTests(unittest.TestCase):
         ):
             self.availability.alternatives.add(vendor=vendor, commodity=commodity, unit_price=price)
 
-        def projects_without_benchmark(method, request):
+        def projects_without_benchmark(method, request, **_options):
             if method == "GetBudgetContext":
                 return projects.GetBudgetContextResponse(org_id="AUS", items=[
                     projects.ItemEstimate(
@@ -343,14 +343,24 @@ class VendorRankingTests(unittest.TestCase):
         self.assertEqual(result["benchmark"]["status"], "priced")
 
     def test_uses_the_project_budget_when_the_benchmark_is_unavailable(self):
-        def unavailable_benchmark(method, request):
+        def unavailable_benchmark(method, request, **_options):
             if method == "GetBudgetContext":
                 raise vendor_rankings.projects.ProjectsServiceError("Unavailable")
             return self.projects_response(method, request)
 
         self.project_call.side_effect = unavailable_benchmark
         self.availability.alternatives.add(vendor="Example", commodity="Desktop PC", unit_price=80)
-        result = self.compare().json
+        with (
+            patch.dict(os.environ, {"PROJECTS_API_BASE_URL": "https://projects.example"}),
+            patch("projects.client.projects_rest.call", return_value=(503, {})) as rest,
+            patch("projects.client.time") as clock,
+        ):
+            clock.monotonic.side_effect = [0, 4]
+            response = self.compare()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(rest.call_args.kwargs["timeout_seconds"], 4)
+        self.assertEqual(self.project_call.call_args.kwargs["timeout_seconds"], 4)
+        result = response.json
         self.assertEqual(result["benchmark"]["status"], "unavailable")
         self.assertTrue(result["rankedVendors"][0]["recommended"])
         self.assertIsNone(result["rankedVendors"][0]["differenceFromTypical"])
