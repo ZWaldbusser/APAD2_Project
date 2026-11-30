@@ -62,7 +62,7 @@ def _stub(target, secure):
     return services.HardwareServiceStub(channel)
 
 
-def call(method, request):
+def call(method, request, *, timeout_seconds=None):
     """Send protobuf messages; a transient retry reuses the same request ID."""
     target, secure = _endpoint(os.getenv("HARDWARE_API_BASE_URL_grpc", "").strip())
     key = os.getenv("HARDWARE_API_KEY")
@@ -81,6 +81,8 @@ def call(method, request):
             raise ValueError()
     except ValueError as error:
         raise HardwareServiceError("HARDWARE_API_TIMEOUT_SECONDS must be positive and finite") from error
+    if timeout_seconds is not None:
+        timeout = min(timeout, timeout_seconds)
     rpc = getattr(_stub(target, secure), method)
     deadline = time.monotonic() + timeout
     for attempt in range(2):

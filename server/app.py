@@ -18,6 +18,7 @@ from users.client import UsersServiceError, validate_access_token
 from users.vendor_directory import remove_saved_vendor, save_vendor
 from request_scope import agency_data, json_object, reject, require_text
 from services.vendor_rankings import get_vendor_rankings
+from services.visualization import get_visualization
 from edge import create_edge, EdgeUnavailable, InvalidSnapshot
 
 from functools import wraps
@@ -98,6 +99,15 @@ app.register_blueprint(create_projects_blueprint(token_required), url_prefix="/a
 @app.route("/api/health", methods=["GET"])
 def health():
     return jsonify({"status": "ok", "edge": app.extensions["edge"].health()})
+
+
+@app.route("/api/visualization", methods=["GET"])
+@token_required
+def visualization():
+    agency = agency_data(request.args)["orgId"]
+    response = jsonify(get_visualization(agency))
+    response.cache_control.no_store = True
+    return response
 
 
 @app.route("/api/integration/vendor-rankings", methods=["POST"])

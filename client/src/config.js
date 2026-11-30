@@ -9,7 +9,7 @@ export const SERVICE_URLS = {
   hardware: API_BASE_URL,
   visualization: clean(env.VITE_VISUALIZATION_URL) || API_BASE_URL,
 };
-// Only the unconfirmed Overview aggregate may use an explicitly labelled sample.
+// Only the Integration summary may use an explicitly labelled sample.
 // Users/MFA, Projects and Hardware always use the configured Flask adapters.
 export const USE_VISUALIZATION_MOCKS =
   env.VITE_USE_VISUALIZATION_MOCKS === "true";

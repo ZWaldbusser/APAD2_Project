@@ -14,7 +14,7 @@ Use a real Users account and real MFA. The former `demo/demo` login, placeholder
 
 ## Integration summary data
 
-There is no confirmed aggregate backend route on this branch for `/api/visualization`. Without a real source, Integration reports that summary metrics are unavailable. Set `VITE_VISUALIZATION_URL` only when the data team supplies the aggregate endpoint/contract.
+Integration loads live metrics from the authenticated Flask `/api/visualization` route. It shows the verified agency’s project count and shared Hardware inventory. Leave `VITE_VISUALIZATION_URL` empty to use the Flask adapter.
 
 For presentation work only, `VITE_USE_VISUALIZATION_MOCKS=true` enables an isolated **Sample summary metrics**, labelled as example figures. It has no fake Users/Projects/Hardware endpoints or provider freshness timestamp. All authentication and domain operations remain real even with this option enabled. It is off by default.
 
