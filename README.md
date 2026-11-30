@@ -23,11 +23,11 @@ controls have been removed. Old `VITE_USE_MOCKS`/`VITE_MOCK_DELAY_MS` settings a
 ignored. Real sign-in and MFA are required; `demo/demo` and arbitrary six-digit
 codes are no longer review credentials.
 
-The Integration summary aggregate is still unconfirmed on this branch; there is no matching
-Flask `/api/visualization` route. Its normal client reports unavailable when no
-real source is configured. `VITE_USE_VISUALIZATION_MOCKS=true` explicitly enables
-only a labelled **Sample summary metrics**. It never intercepts authentication, project
-or hardware calls and does not supply verified agency/inventory figures.
+Integration reads live summary metrics from the authenticated `GET /api/visualization`
+route. It combines the caller’s verified agency project count with shared
+Hardware inventory. If either source fails, the other can still report its
+metrics. `VITE_USE_VISUALIZATION_MOCKS=true` enables labelled sample summary
+metrics for presentations.
 
 | Browser API (Flask) | Upstream contract | Configuration |
 | --- | --- | --- |

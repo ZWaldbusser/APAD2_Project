@@ -40,7 +40,7 @@ def _page_value(params, name, default):
         return default
 
 
-def get_all_hardware(params=None):
+def get_all_hardware(params=None, *, timeout_seconds=None):
     """Return hardware pools from the gRPC ListHardware endpoint."""
     params = params or {}
     page = max(_page_value(params, "page", 1), 1)
@@ -50,7 +50,8 @@ def get_all_hardware(params=None):
         value = params.get(field)
         if value:
             setattr(request, field, value)
-    result = hardware_grpc.call("ListHardware", request)
+    options = {} if timeout_seconds is None else {"timeout_seconds": timeout_seconds}
+    result = hardware_grpc.call("ListHardware", request, **options)
     return {
         "items": [_hardware_to_dict(item) for item in result.items],
         "total": result.total,

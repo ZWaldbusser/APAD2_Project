@@ -1,14 +1,10 @@
-import { useEffect, useState } from "react";
+import { useRead } from "../hooks/useRead";
 import { visualization } from "../services";
 import { USE_VISUALIZATION_MOCKS } from "../config";
 import { useWorkspace } from "../context/WorkspaceContext";
 import VendorRankings from "../components/VendorRankings";
 import "../styles/ProjectDashboard.css";
 import "../styles/Visualization.css";
-
-// Integration page.
-// The data pipelines are not connected yet. The page loads from
-// services/visualization.js. An explicitly enabled sample is confined to this page.
 
 const STATUS_LABELS = {
   not_connected: "Not connected",
@@ -17,37 +13,19 @@ const STATUS_LABELS = {
   failed: "Failed",
 };
 
+async function loadSummaryMetrics() {
+  const response = await visualization.getVisualization();
+  if (!response.ok) throw new Error("Summary metrics unavailable");
+  const body = await response.json();
+  if (!Array.isArray(body?.metrics) || !Array.isArray(body.hardware) || !Array.isArray(body.pipelines)) {
+    throw new Error("Invalid summary metrics");
+  }
+  return body;
+}
+
 function Integration() {
   const profile = useWorkspace();
   const account = profile?.value;
-  const [data, setData] = useState(null);
-  const [status, setStatus] = useState("loading"); // loading | ready | error
-
-  useEffect(() => {
-    let cancelled = false;
-    async function load() {
-      try {
-        const res = await visualization.getVisualization();
-        const body = await res.json();
-        if (cancelled) return;
-        if (!res.ok || !Array.isArray(body?.metrics)
-            || !Array.isArray(body.hardware) || !Array.isArray(body.pipelines)) {
-          setStatus("error");
-          return;
-        }
-        setData(body);
-        setStatus("ready");
-      } catch {
-        if (cancelled) return;
-        setStatus("error");
-      }
-    }
-    load();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
   return (
     <div>
       <main className="page-main">
@@ -71,46 +49,70 @@ function Integration() {
             </button>
           </section>
         )}
-        {USE_VISUALIZATION_MOCKS && (
-          <div className="workspace-sample" role="note">
-            <strong>Sample summary metrics</strong>
-            <span>
-              Example data only · not live agency or inventory figures
-            </span>
-          </div>
+        {(account?.agencyCode || USE_VISUALIZATION_MOCKS) && (
+          <SummaryMetrics key={JSON.stringify([account?.agencyCode, account?.id])} />
         )}
-        <div className="projects-header">
-          <h2>Summary metrics</h2>
-          {data?.generatedAt && (
-            <span className="visualization-updated">
-              Updated {new Date(data.generatedAt).toLocaleString()}
-            </span>
-          )}
+      </main>
+    </div>
+  );
+}
+
+function SummaryMetrics() {
+  const { value: data, status, retry } = useRead(loadSummaryMetrics, "integration-metrics");
+  const projectsUnavailable = data?.sources?.projects === "unavailable";
+  const hardwareUnavailable = data?.sources?.hardware === "unavailable";
+
+  return (
+    <section aria-label="Integration summary">
+      {USE_VISUALIZATION_MOCKS && (
+        <div className="workspace-sample" role="note">
+          <strong>Sample summary metrics</strong>
+          <span>
+            Example data only · not live agency or inventory figures
+          </span>
         </div>
-
-        {status === "loading" && (
-          <p className="visualization-muted">Loading summary metrics…</p>
+      )}
+      <div className="projects-header">
+        <h2>Summary metrics</h2>
+        {data?.generatedAt && (
+          <span className="visualization-updated">
+            Loaded {new Date(data.generatedAt).toLocaleString()}
+          </span>
         )}
-        {status === "error" && <p className="error-text">Summary metrics unavailable.</p>}
+      </div>
 
-        {status === "ready" && (
-          <>
-            <section
-              className="visualization-metrics"
-              aria-label="Summary metrics"
-            >
-              {data.metrics.map((m) => (
-                <div className="visualization-card" key={m.key}>
-                  <span className="visualization-card__label">{m.label}</span>
-                  <span className="visualization-card__value">{m.value}</span>
-                </div>
-              ))}
-            </section>
+      {status === "loading" && (
+        <p className="visualization-muted">Loading summary metrics…</p>
+      )}
+      {status === "error" && <p className="error-text" role="alert">Summary metrics unavailable.</p>}
+      {projectsUnavailable && <p role="status">Agency project count unavailable.</p>}
+      {hardwareUnavailable && <p role="status">Shared hardware inventory unavailable.</p>}
+      {(status === "error" || projectsUnavailable || hardwareUnavailable) && (
+        <button className="workspace-button secondary" type="button" onClick={retry}>
+          Retry metrics
+        </button>
+      )}
 
+      {status === "ready" && (
+        <>
+          <section
+            className="visualization-metrics"
+            aria-label="Summary metrics"
+          >
+            {data.metrics.map((m) => (
+              <div className="visualization-card" key={m.key}>
+                <span className="visualization-card__label">{m.label}</span>
+                <span className="visualization-card__value">{m.value ?? "Unavailable"}</span>
+              </div>
+            ))}
+          </section>
+
+          {!hardwareUnavailable && (
             <section className="visualization-section">
-              <h3>Hardware Usage</h3>
+              <h3>Shared hardware usage</h3>
+              {data.hardware.length === 0 && <p>No shared hardware is listed.</p>}
               {data.hardware.map((hw) => {
-                const out = hw.capacity - hw.available;
+                const out = hw.out ?? hw.capacity - hw.available;
                 const pct = hw.capacity
                   ? Math.round((out / hw.capacity) * 100)
                   : 0;
@@ -140,7 +142,9 @@ function Integration() {
                 );
               })}
             </section>
+          )}
 
+          {data.pipelines.length > 0 && (
             <section className="visualization-section">
               <h3>Data Pipelines</h3>
               <p className="visualization-muted">
@@ -159,10 +163,10 @@ function Integration() {
                 </div>
               ))}
             </section>
-          </>
-        )}
-      </main>
-    </div>
+          )}
+        </>
+      )}
+    </section>
   );
 }
 

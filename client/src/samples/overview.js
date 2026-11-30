@@ -1,4 +1,4 @@
-// Presentation-only sample for the unconfirmed Overview aggregate.
+// Presentation-only sample for the Integration summary.
 // Independent of real Users, Projects, Hardware and their API requests.
 // No generatedAt: a placeholder must not claim current provider freshness.
 export const overviewSample = {
@@ -8,7 +8,7 @@ export const overviewSample = {
     { key: "hwOut", label: "Example units checked out", value: 20 },
     { key: "hwAvailable", label: "Example units available", value: 80 },
   ],
-  hardware: [{ name: "Example hardware set", capacity: 100, available: 80 }],
+  hardware: [{ name: "Example hardware set", capacity: 100, out: 20, available: 80 }],
   pipelines: [
     {
       id: "example-pipeline",

@@ -1,9 +1,4 @@
-// Visualization service client.
-//
-// The visualization data will come from data pipelines that another team gives us.
-// No Overview aggregate contract/adapter is confirmed on this branch. Its shape is
-// PLACEHOLDERS. When the real contract arrives, change only this file and
-// the isolated Overview sample. No confirmed service API is intercepted.
+// Live Integration metrics with an opt-in sample for presentations.
 
 import { request } from "./http";
 import { USE_VISUALIZATION_MOCKS } from "../config";

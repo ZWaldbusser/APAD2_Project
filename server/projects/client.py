@@ -61,7 +61,7 @@ def _stub(target, secure):
     return services.ProjectsServiceStub(channel)
 
 
-def call(method, request):
+def call(method, request, *, timeout_seconds=None):
     value = os.getenv("PROJECTS_GRPC_TARGET", "").strip()
     if not value:
         raise ProjectsServiceError("PROJECTS_GRPC_TARGET is not configured")
@@ -72,6 +72,8 @@ def call(method, request):
             raise ValueError()
     except ValueError as error:
         raise ProjectsServiceError("PROJECTS_API_TIMEOUT_SECONDS must be positive and finite") from error
+    if timeout_seconds is not None:
+        timeout = min(timeout, timeout_seconds)
     rpc = getattr(_stub(target, secure), method)
     deadline = time.monotonic() + timeout
     attempts = 2 if method in _RETRY_SAFE else 1
@@ -191,7 +193,7 @@ def leave_project(data):
     return 200, {"success": True, "errorMessage": ""}
 
 
-def search_projects(data):
+def search_projects(data, *, timeout_seconds=None):
     req = messages.SearchProjectsRequest()
     if data.get("orgId"):
         req.org_id = data["orgId"]
@@ -199,7 +201,8 @@ def search_projects(data):
         req.project_id = data["projectId"]
     if data.get("userId"):
         req.user_id = data["userId"]
-    resp = call("SearchProjects", req)
+    options = {} if timeout_seconds is None else {"timeout_seconds": timeout_seconds}
+    resp = call("SearchProjects", req, **options)
     if data.get("orgId") and any(p.org_id != data["orgId"] for p in resp.project_list):
         raise ProjectsServiceError("Project service returned an unexpected agency", 502)
     if data.get("userId") and any(data["userId"] not in p.joined_users for p in resp.project_list):
