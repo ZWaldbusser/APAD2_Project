@@ -19,6 +19,9 @@ _MAX_DOLLARS = Decimal(2**53 - 1) / 100
 _COMMODITIES_BY_MODEL = {
     "thinksystem st250 v3 tower server": {"servers file microcomputer"},
 }
+_COMMODITIES_BY_HARDWARE_CATEGORY = {
+    "keyboard": {"keyboards"},
+}
 
 
 def _commodity_key(value):
@@ -81,9 +84,11 @@ def _benchmark(agency, budget, name, quantity):
     }
 
 
-def _matching_records(alternatives, hardware_name, benchmark):
-    model_key = _commodity_key(hardware_name)
+def _matching_records(alternatives, hardware, benchmark):
+    model_key = _commodity_key(hardware.name)
+    hardware_category = _commodity_key(hardware.category)
     category_keys = set(_COMMODITIES_BY_MODEL.get(model_key, ()))
+    category_keys.update(_COMMODITIES_BY_HARDWARE_CATEGORY.get(hardware_category, ()))
     matched_category, _ = _commodity_details(benchmark.get("matchedCategory", ""))
     if matched_category:
         category_keys.add(matched_category)
@@ -189,7 +194,7 @@ def get_vendor_rankings(project_id, agency, user_id, hardware_id, quantity, *, a
         if response.alternative_lookup_status == "temporarily_unavailable":
             status = "temporarily_unavailable"
         else:
-            matches, excluded = _matching_records(response.alternatives, name, benchmark)
+            matches, excluded = _matching_records(response.alternatives, response.hardware, benchmark)
 
     ranking = _rank(matches, benchmark, budget, quantity)
     vendor_names = [row["vendor"] for row in ranking["rankedVendors"]] + ranking["unpricedVendors"]

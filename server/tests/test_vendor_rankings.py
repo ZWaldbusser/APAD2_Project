@@ -159,6 +159,31 @@ class VendorRankingTests(unittest.TestCase):
         self.assertEqual(result["unpricedVendors"], [])
         self.assertEqual(result["excludedRecordCount"], 2)
 
+    def test_ranks_keyboard_commodity_records_when_the_benchmark_is_unavailable(self):
+        self.availability.hardware.name = "AULA F75 Wireless Mechanical Keyboard"
+        self.availability.hardware.category = "Keyboard"
+        self.availability.alternatives.add(
+            vendor="Keyboard supplier", commodity="Keyboards", unit_price=51.99,
+        )
+        self.availability.alternatives.add(
+            vendor="Accessory supplier",
+            commodity="KEYBOARD SUPPORT MECHANISM AND PLATFORM, ARTICULAT", unit_price=25,
+        )
+
+        error = vendor_rankings.projects.ProjectsServiceError("Deadline exceeded", 504)
+        with patch.object(vendor_rankings.projects, "get_budget_context", side_effect=error):
+            response = self.compare(quantity=2)
+
+        self.assertEqual(response.status_code, 200)
+        result = response.json
+        self.assertEqual(result["benchmark"]["status"], "unavailable")
+        self.assertEqual(result["excludedRecordCount"], 1)
+        self.assertEqual(len(result["rankedVendors"]), 1)
+        vendor = result["rankedVendors"][0]
+        self.assertEqual(vendor["vendor"], "Keyboard supplier")
+        self.assertEqual(vendor["priceBasis"], "category")
+        self.assertEqual(vendor["estimatedTotal"], "103.98")
+
     def test_tag_preferences_preserve_prices_and_identify_matching_vendors(self):
         self.availability.hardware.name = "ThinkSystem ST250 V3 Tower Server"
         self.budget = 1500
