@@ -32,9 +32,17 @@ def _stub(target, secure):
     return vendors_pb2_grpc.VendorDataServiceStub(channel)
 
 
-def _lookup_page(lookup, access_token, query, page, deadline):
+def _directory_stub():
+    value = os.getenv("VENDORS_GRPC_API_BASE_URL", "").strip() or DEFAULT_TARGET
+    target, secure = client._endpoint(value, setting="VENDORS_GRPC_API_BASE_URL")
+    return _stub(target, secure)
+
+
+def _lookup_page(lookup, access_token, query, page, deadline, *, vendor_id=None):
     # Leaving government unset lets the directory pick the verified token's agency.
-    request = vendors_pb2.ListVendorsRequest(query=query, page=page, page_size=20)
+    request = (vendors_pb2.ListVendorsRequest(query=query, page=page, page_size=20)
+               if vendor_id is None else vendors_pb2.GetVendorRecordsRequest(
+                   vendor_id=vendor_id, page=page, page_size=100))
     metadata = (("authorization", f"Bearer {access_token}"),)
     for attempt in range(2):
         remaining = deadline - monotonic()
@@ -51,13 +59,71 @@ def _lookup_page(lookup, access_token, query, page, deadline):
             raise client.UsersServiceError(message, client._HTTP_STATUS.get(code, 503)) from error
 
 
+def ranking_evidence(access_token, agency, names, descriptions):
+    """Verify Hardware candidates and read history within one bounded deadline.
+
+    Record amounts are transaction totals, never comparable unit prices.
+    No watchlist data participates in this read or its ordering.
+    """
+    stub = _directory_stub()
+    deadline = monotonic() + 12
+    evidence = {}
+    incomplete = False
+    terms = {vendor_name_key(value) for value in descriptions if value.strip()}
+    for name in dict.fromkeys(names):
+        try:
+            candidates = {}
+            page = 1
+            while True:
+                result = _lookup_page(stub.ListVendors, access_token, name, page, deadline)
+                if (result.agency_code != agency or result.page != page
+                        or any(v.agency_code != agency for v in result.vendors)):
+                    raise client.UsersServiceError("Vendor directory results could not be verified", 502)
+                for vendor in result.vendors:
+                    if vendor.vendor_id and vendor_name_key(vendor.vendor_name) == vendor_name_key(name):
+                        candidates[vendor.vendor_id] = vendor
+                if not result.has_next:
+                    break
+                if page >= 10:
+                    raise client.UsersServiceError("Vendor search is incomplete", 502)
+                page += 1
+            if len(candidates) != 1:
+                evidence[vendor_name_key(name)] = {"directoryStatus": "ambiguous" if candidates else "not_found"}
+                continue
+            vendor_id, = candidates
+            count = 0
+            page = 1
+            while True:
+                result = _lookup_page(stub.GetVendorRecords, access_token, "", page, deadline, vendor_id=vendor_id)
+                if (result.agency_code != agency or result.page != page
+                        or result.vendor.agency_code != agency or result.vendor.vendor_id != vendor_id
+                        or vendor_name_key(result.vendor.vendor_name) != vendor_name_key(name)
+                        or any(vendor_name_key(r.vendor_name) != vendor_name_key(name) for r in result.records)):
+                    raise client.UsersServiceError("Vendor records could not be verified", 502)
+                count += sum(1 for record in result.records if record.has_description
+                             and any(term in vendor_name_key(record.description) for term in terms))
+                if not result.has_next or page >= 5:
+                    break
+                page += 1
+            evidence[vendor_name_key(name)] = {
+                "directoryStatus": "verified", "vendorId": vendor_id,
+                "relevantRecordCount": count, "historyComplete": not result.has_next,
+            }
+            incomplete |= result.has_next
+        except client.UsersServiceError as error:
+            if error.status_code in {401, 403}:
+                raise
+            incomplete = True
+            evidence[vendor_name_key(name)] = {"directoryStatus": "unavailable"}
+            if monotonic() >= deadline:
+                break
+    return evidence, incomplete
+
+
 def save_vendor(access_token, agency, vendor_name):
     query = " ".join(vendor_name.split())
     name_key = vendor_name_key(query)
-    target, secure = client._endpoint(
-        os.getenv("VENDORS_GRPC_TARGET", DEFAULT_TARGET).strip(), setting="VENDORS_GRPC_TARGET",
-    )
-    lookup = _stub(target, secure).ListVendors
+    lookup = _directory_stub().ListVendors
     deadline = monotonic() + 24
     vendor_ids = set()
     page = 1

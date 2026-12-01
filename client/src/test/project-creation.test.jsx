@@ -48,6 +48,28 @@ async function fillDetails(user) {
   );
 }
 
+test("out-of-stock hardware offers alternatives without submitting the project", async () => {
+  Object.defineProperty(HTMLDialogElement.prototype, "showModal", { configurable: true,
+    value: function () { this.open = true; } });
+  request.mockImplementation(async (service, path) => {
+    if (service === "users") return response({ user: profile });
+    if (path === "/api/hardware") return response([{ id: "empty", name: "Keyboard", available: 0, unallocated: 0 }]);
+    if (path === "/api/hardware/availability") return response({
+      hardware: { id: "empty" }, availability: "unavailable", alternatives: [
+        { vendor: "Alternative supplier", commodity: "Keyboards", source_unit: "Austin", quantity: 5, unit_price: 210 },
+      ],
+    });
+    return response({}, 404);
+  });
+  render(<App />);
+  const button = await screen.findByRole("button", { name: "See alternative vendor for Keyboard" });
+  expect(request.mock.calls.some(([, path]) => path === "/api/hardware/availability")).toBe(false);
+  await userEvent.click(button);
+  expect(await screen.findByText("Alternative supplier")).toBeInTheDocument();
+  expect(screen.getByRole("dialog")).toHaveAttribute("open");
+  expect(createCalls()).toHaveLength(0);
+});
+
 test("creation displays the verified agency as a fixed field", async () => {
   render(<App />);
   const agency = await screen.findByLabelText("Agency");

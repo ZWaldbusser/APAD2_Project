@@ -32,6 +32,7 @@ _HTTP_STATUS = {
     grpc.StatusCode.ABORTED: 409,
     grpc.StatusCode.ALREADY_EXISTS: 409,
     grpc.StatusCode.RESOURCE_EXHAUSTED: 429,
+    grpc.StatusCode.DEADLINE_EXCEEDED: 504,
 }
 
 
@@ -92,10 +93,9 @@ def call(method, request, *, timeout_seconds=None):
             if (attempt == 0 and error.code() == grpc.StatusCode.UNAVAILABLE
                     and time.monotonic() < deadline):
                 continue
-            raise HardwareServiceError(
-                error.details() or "Hardware service request failed",
-                _HTTP_STATUS.get(error.code(), 503),
-            ) from error
+            status = _HTTP_STATUS.get(error.code(), 503)
+            message = (error.details() if status < 500 else None) or "Hardware service is unavailable. Please try again."
+            raise HardwareServiceError(message, status) from error
 
 
 def find_hardware(name):

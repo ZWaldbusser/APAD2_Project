@@ -49,6 +49,8 @@ class ProjectsApiTests(unittest.TestCase):
         response = self.http.get("/api/projects-service/projects/P1", headers=self.headers)
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json["projectInfo"]["joined_users"], ["user-1", "0007"])
+        self.assertEqual(self.provider.calls[0][1].project_id, "P1")
+        self.assertEqual(response.json["projectInfo"]["projectId"], "P1")
         for code, status in ((grpc.StatusCode.NOT_FOUND, 404),
                              (grpc.StatusCode.ALREADY_EXISTS, 409),
                              (grpc.StatusCode.FAILED_PRECONDITION, 409),

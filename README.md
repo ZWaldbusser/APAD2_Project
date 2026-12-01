@@ -53,15 +53,34 @@ available. Estimates use median historical unit prices for model-name matches
 or mapped procurement commodities. The panel labels category estimates and
 excludes records outside those matches. When matching procurement records
 include a supported tag, the tag preference moves matching vendors earlier
-within their budget group while keeping all results and estimates. The Users
-watchlist puts saved vendors first within the same budget and procurement-tag
-group. Hardware supplies vendor names, so Flask matches saved vendors by exact
-name with case and whitespace normalized. If the watchlist is unavailable, the
-panel still returns the budget rankings. Use **Watchlist** on a vendor
+within their budget group while keeping all results and estimates.
+Flask also calls Vendors `ListVendors` and `GetVendorRecords` with the verified
+session token. It resolves exact names with case and whitespace normalized and
+rejects ambiguous identities or records from another agency. The default order
+is budget fit, verified directory identity, lowest median unit price, then count
+of relevant historical records as a tie breaker. This is procurement evidence,
+not a reliability rating. Vendor transaction amounts are never treated as unit
+prices. History reads share a 12-second deadline, cover up to 10 candidates,
+and read at most 10 directory search pages and 5 history pages per candidate.
+Partial history and directory outages are explicitly reported.
+The Users watchlist puts saved vendors first within the same budget and
+procurement-tag group, preserving the base ranking within each group. Hardware
+supplies vendor names, so Flask matches saved vendors by exact name with case and
+whitespace normalized. If the watchlist is unavailable, the panel still returns
+the budget rankings. Use **Watchlist** on a vendor
 row to save it to your Users account or **Remove** to take it off the watchlist.
-The ranking updates immediately. Saving resolves the name through the Users
+The saved indicator and displayed order update immediately. Saving resolves the name through the Vendors
 vendor directory. Removing uses the vendor ID from the signed-in watchlist. Configure
-`VENDORS_GRPC_TARGET` if the team's deployed directory changes.
+`VENDORS_GRPC_API_BASE_URL` with the Vendors gRPC host or service URL (without an
+API path). Both Vendors methods send the Users access token in metadata as
+`authorization: Bearer <access_token>`.
+
+During project creation, out-of-stock hardware offers **See alternative vendor**.
+The dialog calls authenticated Flask `POST /api/hardware/availability` with
+`{"hardware_id":"..."}`; Flask calls Hardware `GetAvailability`. It displays up
+to 10 returned procurement records, preserving repeated vendors and distinguishing
+historical quantities/prices from current stock. Requests are cancelled when the
+dialog unmounts. Vendor lookup failures and empty results have separate messages.
 
 ## Service boundaries
 
@@ -141,6 +160,12 @@ adapter. With no REST base URL or a failed REST service call, the adapter uses
 `GetBudgetContext` over gRPC. Read-only RPCs may retry transient unavailability
 within their deadline. Create,
 join and leave are not automatically retried.
+
+The Flask adapter sends the existing project ID unchanged for `GetProject`, for
+example `project_id="P1"` with the agency in the separate `org_id="AUS"` field.
+This includes the project lookup that loads the budget before ranking vendors.
+`GetBudgetContextRequest` itself has no project
+ID field: it receives the verified `org_id`, retrieved budget, and requested items.
 
 ## Hardware gRPC configuration
 

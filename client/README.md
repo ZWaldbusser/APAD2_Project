@@ -14,7 +14,7 @@ Use a real Users account and real MFA. The former `demo/demo` login, placeholder
 
 ## Integration summary data
 
-Integration loads live metrics from the authenticated Flask `/api/visualization` route. It shows the verified agency’s project count and shared Hardware inventory. Leave `VITE_VISUALIZATION_URL` empty to use the Flask adapter.
+Integration loads live metrics from the authenticated Flask `/api/visualization` route. It shows the verified agency’s project count and shared Hardware inventory. All services use `VITE_API_BASE_URL` (empty for same-origin Flask); `VITE_VISUALIZATION_URL` is ignored so metrics cannot bypass the BFF.
 
 For presentation work only, `VITE_USE_VISUALIZATION_MOCKS=true` enables an isolated **Sample summary metrics**, labelled as example figures. It has no fake Users/Projects/Hardware endpoints or provider freshness timestamp. All authentication and domain operations remain real even with this option enabled. It is off by default.
 

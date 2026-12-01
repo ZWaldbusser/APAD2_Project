@@ -56,6 +56,16 @@ class HardwareService(services.HardwareServiceServicer):
             payload="hardware:" + request.hardware_id, content_type="image/png", png=b"\x89PNG\r\n\x1a\n",
         )
 
+    def GetAvailability(self, request, context):
+        self.record("GetAvailability", request, context)
+        return messages.AvailabilityResponse(
+            hardware=messages.Hardware(id=request.hardware_id, name="Keyboard", available=0),
+            availability="unavailable", alternatives=[messages.VendorAlternative(
+                vendor="DELL MARKETING LP", source_unit="Austin", commodity="Keyboards",
+                quantity=100, unit_price=343.99,
+            ) for _ in range(12)],
+        )
+
     def ListAllocations(self, request, context):
         self.record("ListAllocations", request, context)
         return messages.ListAllocationsResponse(items=[messages.Allocation(
@@ -122,7 +132,25 @@ class HardwareGrpcTests(unittest.TestCase):
             self.service.failure = code
             response = self.http.get("/api/hardware/hw-1/qr", headers=self.headers)
             self.assertEqual(response.status_code, status)
-            self.assertEqual(response.json, {"error": "Hardware test failure"})
+            self.assertEqual(response.json, {"error": "Hardware test failure" if status < 500 else "Hardware service is unavailable. Please try again."})
+
+    def test_availability_round_trips_through_authenticated_bff(self):
+        response = self.post("availability", {"hardware_id": "hw-1"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json["availability"], "unavailable")
+        self.assertEqual(len(response.json["alternatives"]), 10)
+        self.assertEqual(response.json["alternatives"][0]["unit_price"], 343.99)
+        self.assertTrue(response.cache_control.no_store)
+        method, request, metadata = self.service.calls[0]
+        self.assertEqual((method, request.hardware_id), ("GetAvailability", "hw-1"))
+        self.assertTrue(metadata["authorization"].startswith("Basic "))
+
+    def test_availability_rejects_unauthenticated_and_invalid_requests(self):
+        self.assertEqual(self.http.post("/api/hardware/availability", json={"hardware_id": "hw-1"}).status_code, 401)
+        for body in ({"hardwareId": "hw-1"}, {"hardware_id": ""}, {"hardware_id": 3}):
+            self.assertEqual(self.post("availability", body).status_code, 400)
+        self.assertEqual(self.post("availability", {"hardware_id": "hw-1", "orgId": "AUS"}).status_code, 403)
+        self.assertEqual(self.service.calls, [])
 
     def test_checkout_uses_protobuf_auth_and_idempotency(self):
         response = self.post("checkout")
@@ -193,14 +221,14 @@ class HardwareGrpcTests(unittest.TestCase):
             (grpc.StatusCode.ALREADY_EXISTS, 409),
             (grpc.StatusCode.RESOURCE_EXHAUSTED, 429),
             (grpc.StatusCode.UNAVAILABLE, 503),
-            (grpc.StatusCode.DEADLINE_EXCEEDED, 503),
+            (grpc.StatusCode.DEADLINE_EXCEEDED, 504),
         ):
             with self.subTest(code=code):
                 self.service.calls.clear()
                 self.service.failure = code
                 response = self.post("checkout")
                 self.assertEqual(response.status_code, expected)
-                self.assertEqual(response.get_json(), {"error": "Hardware test failure"})
+                self.assertEqual(response.get_json(), {"error": "Hardware test failure" if expected < 500 else "Hardware service is unavailable. Please try again."})
                 self.assertEqual(len(self.service.calls), 2 if code == grpc.StatusCode.UNAVAILABLE else 1)
 
     def test_invalid_quantity_never_reaches_hardware(self):
