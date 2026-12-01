@@ -53,6 +53,11 @@ class HardwareServiceStub:
                 request_serializer=hardware_dot_hardware__pb2.GetHardwareRequest.SerializeToString,
                 response_deserializer=hardware_dot_hardware__pb2.Hardware.FromString,
                 _registered_method=True)
+        self.GetHardwareQr = channel.unary_unary(
+                '/hardware.v1.HardwareService/GetHardwareQr',
+                request_serializer=hardware_dot_hardware__pb2.GetHardwareRequest.SerializeToString,
+                response_deserializer=hardware_dot_hardware__pb2.HardwareQr.FromString,
+                _registered_method=True)
         self.GetAvailability = channel.unary_unary(
                 '/hardware.v1.HardwareService/GetAvailability',
                 request_serializer=hardware_dot_hardware__pb2.GetHardwareRequest.SerializeToString,
@@ -136,6 +141,12 @@ class HardwareServiceServicer:
         raise NotImplementedError('Method not implemented!')
 
     def GetHardware(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def GetHardwareQr(self, request, context):
         """Missing associated documentation comment in .proto file."""
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -237,6 +248,11 @@ def add_HardwareServiceServicer_to_server(servicer, server):
                     servicer.GetHardware,
                     request_deserializer=hardware_dot_hardware__pb2.GetHardwareRequest.FromString,
                     response_serializer=hardware_dot_hardware__pb2.Hardware.SerializeToString,
+            ),
+            'GetHardwareQr': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetHardwareQr,
+                    request_deserializer=hardware_dot_hardware__pb2.GetHardwareRequest.FromString,
+                    response_serializer=hardware_dot_hardware__pb2.HardwareQr.SerializeToString,
             ),
             'GetAvailability': grpc.unary_unary_rpc_method_handler(
                     servicer.GetAvailability,
@@ -384,6 +400,33 @@ class HardwareService:
             '/hardware.v1.HardwareService/GetHardware',
             hardware_dot_hardware__pb2.GetHardwareRequest.SerializeToString,
             hardware_dot_hardware__pb2.Hardware.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetHardwareQr(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/hardware.v1.HardwareService/GetHardwareQr',
+            hardware_dot_hardware__pb2.GetHardwareRequest.SerializeToString,
+            hardware_dot_hardware__pb2.HardwareQr.FromString,
             options,
             channel_credentials,
             insecure,

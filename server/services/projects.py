@@ -4,7 +4,7 @@ import os
 from urllib.parse import quote
 
 import requests
-from projects.settings import timeout_seconds
+from projects.settings import timeout_seconds as configured_timeout_seconds
 
 
 class ProjectsServiceError(RuntimeError):
@@ -13,16 +13,21 @@ class ProjectsServiceError(RuntimeError):
         self.status_code = status_code
 
 
-def call(method, path, *, data=None, params=None):
+def call(method, path, *, data=None, params=None, timeout_seconds=None):
     base_url = os.getenv("PROJECTS_API_BASE_URL", "").strip().rstrip("/")
     if not base_url:
         raise ProjectsServiceError("PROJECTS_API_BASE_URL is not configured")
     try:
-        timeout = timeout_seconds()
+        timeout = configured_timeout_seconds()
     except ValueError as error:
         raise ProjectsServiceError("PROJECTS_API_TIMEOUT_SECONDS must be positive and finite") from error
+    request_timeout = timeout
+    if timeout_seconds is not None:
+        total = min(timeout, timeout_seconds)
+        connect = min(1, total / 2)
+        request_timeout = (connect, total - connect)
     try:
-        response = requests.request(method, base_url + path, json=data, params=params, timeout=timeout)
+        response = requests.request(method, base_url + path, json=data, params=params, timeout=request_timeout)
     except requests.RequestException as error:
         raise ProjectsServiceError("Projects service is unreachable") from error
     try:

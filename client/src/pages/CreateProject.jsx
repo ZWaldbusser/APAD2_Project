@@ -5,6 +5,7 @@ import { useWorkspace } from "../context/WorkspaceContext";
 import { useRead } from "../hooks/useRead";
 import { agencyNames, projectPath } from "../projectContext";
 import WorkspaceState from "../components/WorkspaceState";
+import HardwareAvailabilityDialog from "../components/HardwareAvailabilityDialog";
 import "../styles/ProjectCreation.css";
 
 const hardwareId = (item) => item.id || item._id;
@@ -96,6 +97,7 @@ function CreationForm({ profile }) {
     budget: "",
   });
   const [quantities, setQuantities] = useState({});
+  const [availabilityItem, setAvailabilityItem] = useState(null);
   const [errors, setErrors] = useState({});
   const [message, setMessage] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -458,8 +460,15 @@ function CreationForm({ profile }) {
                   <div>
                     <strong>{item.name}</strong>
                     <span>
-                      {id} · {stock(item)} unallocated units
+                      {stock(item)} unallocated units
                     </span>
+                    {(item.available === 0 || stock(item) === 0) && (
+                      <button type="button" className="workspace-button secondary"
+                        aria-label={`See alternative vendor for ${item.name}`}
+                        onClick={() => setAvailabilityItem(item)}>
+                        See alternative vendor
+                      </button>
+                    )}
                     {allocated && (
                       <span className="creation-allocated" role="status">
                         Allocation saved
@@ -521,6 +530,7 @@ function CreationForm({ profile }) {
           </button>
         </div>
       </form>
+      {availabilityItem && <HardwareAvailabilityDialog item={availabilityItem} onClose={() => setAvailabilityItem(null)} />}
     </>
   );
 }

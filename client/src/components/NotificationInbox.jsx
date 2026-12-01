@@ -2,7 +2,7 @@ import { Component, useEffect, useState } from "react";
 import { Inbox, NovuProvider, useNovu } from "@novu/react";
 import "../styles/NotificationInbox.css";
 
-const NOVU_APP_ID = "w7tJlfaANocl";
+const NOVU_APP_ID = "OKvqutCb0f1f";
 
 function BellIcon({ count = 0 }) {
   return (

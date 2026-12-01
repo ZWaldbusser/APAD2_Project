@@ -32,6 +32,7 @@ _HTTP_STATUS = {
     grpc.StatusCode.ABORTED: 409,
     grpc.StatusCode.ALREADY_EXISTS: 409,
     grpc.StatusCode.RESOURCE_EXHAUSTED: 429,
+    grpc.StatusCode.DEADLINE_EXCEEDED: 504,
 }
 
 
@@ -62,7 +63,7 @@ def _stub(target, secure):
     return services.HardwareServiceStub(channel)
 
 
-def call(method, request):
+def call(method, request, *, timeout_seconds=None):
     """Send protobuf messages; a transient retry reuses the same request ID."""
     target, secure = _endpoint(os.getenv("HARDWARE_API_BASE_URL_grpc", "").strip())
     key = os.getenv("HARDWARE_API_KEY")
@@ -81,6 +82,8 @@ def call(method, request):
             raise ValueError()
     except ValueError as error:
         raise HardwareServiceError("HARDWARE_API_TIMEOUT_SECONDS must be positive and finite") from error
+    if timeout_seconds is not None:
+        timeout = min(timeout, timeout_seconds)
     rpc = getattr(_stub(target, secure), method)
     deadline = time.monotonic() + timeout
     for attempt in range(2):
@@ -90,10 +93,9 @@ def call(method, request):
             if (attempt == 0 and error.code() == grpc.StatusCode.UNAVAILABLE
                     and time.monotonic() < deadline):
                 continue
-            raise HardwareServiceError(
-                error.details() or "Hardware service request failed",
-                _HTTP_STATUS.get(error.code(), 503),
-            ) from error
+            status = _HTTP_STATUS.get(error.code(), 503)
+            message = (error.details() if status < 500 else None) or "Hardware service is unavailable. Please try again."
+            raise HardwareServiceError(message, status) from error
 
 
 def find_hardware(name):
@@ -108,15 +110,18 @@ def find_hardware(name):
         page += 1
 
 
-def outstanding_checkouts(hardware_id, project_id, user_id):
+def outstanding_checkouts(hardware_id, project_id, user_id=None):
     """Read all matching pages before returns change the outstanding result set."""
     records = []
     page = 1
     while True:
-        result = call("ListCheckouts", messages.ListCheckoutsRequest(
-            hardware_id=hardware_id, project_id=project_id, user_id=str(user_id),
+        req = messages.ListCheckoutsRequest(
+            hardware_id=hardware_id, project_id=project_id,
             outstanding=True, page=page, size=100,
-        ))
+        )
+        if user_id:
+            req.user_id = str(user_id)
+        result = call("ListCheckouts", req)
         records.extend(result.items)
         if not result.items or page * (result.size or 100) >= result.total:
             return records

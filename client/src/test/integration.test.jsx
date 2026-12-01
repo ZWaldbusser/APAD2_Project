@@ -19,9 +19,22 @@ afterEach(() => {
 test("legacy Visualization opens Integration and ranks vendors even when summary data is unavailable", async () => {
   localStorage.setItem("token", "integration-test");
   window.history.replaceState({}, "", "/visualization");
+  let summaryRequests = 0;
   request.mockImplementation(async (service, path, options) => {
     if (service === "users") return json({ user: { id: "0007", agencyCode: "AUS" } });
-    if (path === "/api/visualization") return json({ error: "Not found" }, 404);
+    if (path === "/api/visualization") {
+      summaryRequests += 1;
+      const projectsUnavailable = summaryRequests === 1;
+      return json({
+        metrics: [
+          { key: "projects", label: "Agency projects", value: projectsUnavailable ? null : 2 },
+          { key: "hwOut", label: "Shared units checked out", value: 3 },
+        ],
+        hardware: [{ name: "Projector", capacity: 10, available: 7, out: 3 }],
+        pipelines: [],
+        sources: { projects: projectsUnavailable ? "unavailable" : "ok", hardware: "ok" },
+      });
+    }
     if (path === "/projects/search_project") {
       return json({ projectList: [
         { orgId: "AUS", projectId: "P1", projectName: "Library", joined_users: ["0007"] },
@@ -95,9 +108,15 @@ test("legacy Visualization opens Integration and ranks vendors even when summary
   expect(screen.getByRole("heading", { name: "Alternate vendor rankings" })).toBeInTheDocument();
   expect(screen.queryByLabelText("Procurement tag")).not.toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Integration" })).toHaveAttribute("href", "/integration");
-  expect(await screen.findByText("Summary metrics unavailable.")).toBeInTheDocument();
+  expect(await screen.findByText("Agency project count unavailable.")).toBeInTheDocument();
+  expect(screen.getByText("3 / 10 out")).toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "Data Pipelines" })).not.toBeInTheDocument();
 
   const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: "Retry metrics" }));
+  const agencyProjects = await screen.findByText("Agency projects");
+  expect(agencyProjects.parentElement).toHaveTextContent("Agency projects2");
+  expect(summaryRequests).toBe(2);
   await user.selectOptions(await screen.findByLabelText("Project"), "P1");
   expect(screen.queryByRole("option", { name: "Other (P2)" })).not.toBeInTheDocument();
   await user.selectOptions(screen.getByLabelText("Hardware"), "H1");

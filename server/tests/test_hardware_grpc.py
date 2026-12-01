@@ -25,6 +25,7 @@ from projects_support import start_projects
 class HardwareService(services.HardwareServiceServicer):
     def __init__(self):
         self.calls = []
+        self.has_project_allocation = True
         self.failure = None
         self.fail_once = False
         self.pages = {1: messages.ListCheckoutsResponse(items=[messages.Checkout(
@@ -47,10 +48,30 @@ class HardwareService(services.HardwareServiceServicer):
 
     def AllocateHardware(self, request, context):
         self.record("AllocateHardware", request, context)
+        self.has_project_allocation = request.quantity > 0
         return messages.Hardware(id=request.hardware_id, name="Monitor", version=4, reserved=request.quantity)
+
+    def GetHardwareQr(self, request, context):
+        self.record("GetHardwareQr", request, context)
+        return messages.HardwareQr(
+            hardware=messages.Hardware(id=request.hardware_id, name="Monitor", asset_tag="MON-1"),
+            payload="hardware:" + request.hardware_id, content_type="image/png", png=b"\x89PNG\r\n\x1a\n",
+        )
+
+    def GetAvailability(self, request, context):
+        self.record("GetAvailability", request, context)
+        return messages.AvailabilityResponse(
+            hardware=messages.Hardware(id=request.hardware_id, name="Keyboard", available=0),
+            availability="unavailable", alternatives=[messages.VendorAlternative(
+                vendor="DELL MARKETING LP", source_unit="Austin", commodity="Keyboards",
+                quantity=100, unit_price=343.99,
+            ) for _ in range(12)],
+        )
 
     def ListAllocations(self, request, context):
         self.record("ListAllocations", request, context)
+        if not self.has_project_allocation:
+            return messages.ListAllocationsResponse(items=[], total=0, page=1, size=100)
         return messages.ListAllocationsResponse(items=[messages.Allocation(
             hardware_id="hw-1", project_id=request.project_id, quantity=10, out=2,
         )], total=1, page=1, size=100)
@@ -94,6 +115,47 @@ class HardwareGrpcTests(unittest.TestCase):
     def post(self, action, body=None):
         return self.http.post(f"/api/hardware/{action}", headers=self.headers, json=body or self.body)
 
+    def test_qr_round_trips_bytes_and_hardware_id(self):
+        response = self.http.get("/api/hardware/hw-1/qr", headers=self.headers)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json["hardware"]["id"], "hw-1")
+        self.assertEqual(response.json["payload"], "hardware:hw-1")
+        self.assertEqual(response.json["content_type"], "image/png")
+        self.assertEqual(base64.b64decode(response.json["png"]), b"\x89PNG\r\n\x1a\n")
+        method, request, metadata = self.service.calls[0]
+        self.assertEqual(method, "GetHardwareQr")
+        self.assertEqual(request.hardware_id, "hw-1")
+        self.assertTrue(metadata["authorization"].startswith("Basic "))
+
+    def test_qr_requires_authentication(self):
+        self.assertEqual(self.http.get("/api/hardware/hw-1/qr").status_code, 401)
+        self.assertEqual(self.service.calls, [])
+
+    def test_qr_preserves_provider_errors(self):
+        for code, status in ((grpc.StatusCode.NOT_FOUND, 404), (grpc.StatusCode.UNAVAILABLE, 503)):
+            self.service.failure = code
+            response = self.http.get("/api/hardware/hw-1/qr", headers=self.headers)
+            self.assertEqual(response.status_code, status)
+            self.assertEqual(response.json, {"error": "Hardware test failure" if status < 500 else "Hardware service is unavailable. Please try again."})
+
+    def test_availability_round_trips_through_authenticated_bff(self):
+        response = self.post("availability", {"hardware_id": "hw-1"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json["availability"], "unavailable")
+        self.assertEqual(len(response.json["alternatives"]), 10)
+        self.assertEqual(response.json["alternatives"][0]["unit_price"], 343.99)
+        self.assertTrue(response.cache_control.no_store)
+        method, request, metadata = self.service.calls[0]
+        self.assertEqual((method, request.hardware_id), ("GetAvailability", "hw-1"))
+        self.assertTrue(metadata["authorization"].startswith("Basic "))
+
+    def test_availability_rejects_unauthenticated_and_invalid_requests(self):
+        self.assertEqual(self.http.post("/api/hardware/availability", json={"hardware_id": "hw-1"}).status_code, 401)
+        for body in ({"hardwareId": "hw-1"}, {"hardware_id": ""}, {"hardware_id": 3}):
+            self.assertEqual(self.post("availability", body).status_code, 400)
+        self.assertEqual(self.post("availability", {"hardware_id": "hw-1", "orgId": "AUS"}).status_code, 403)
+        self.assertEqual(self.service.calls, [])
+
     def test_checkout_uses_protobuf_auth_and_idempotency(self):
         response = self.post("checkout")
         self.assertEqual(response.status_code, 200)
@@ -114,12 +176,12 @@ class HardwareGrpcTests(unittest.TestCase):
         self.assertEqual([call[0] for call in self.service.calls], ["ListHardware", "CreateCheckout"])
         self.assertEqual(self.service.calls[1][1].hardware_id, "hw-1")
 
-    def test_checkin_filters_records_and_sends_checkout_version(self):
+    def test_checkin_keeps_main_project_scope_and_sends_checkout_version(self):
         self.assertEqual(self.post("checkin").status_code, 200)
         listing, returning = self.service.calls
         self.assertEqual(listing[0], "ListCheckouts")
         self.assertEqual((listing[1].hardware_id, listing[1].project_id, listing[1].user_id),
-                         ("hw-1", "project-1", "user-1"))
+                         ("hw-1", "project-1", ""))
         self.assertTrue(listing[1].HasField("outstanding"))
         self.assertTrue(listing[1].outstanding)
         self.assertEqual(returning[0], "ReturnCheckout")
@@ -163,14 +225,14 @@ class HardwareGrpcTests(unittest.TestCase):
             (grpc.StatusCode.ALREADY_EXISTS, 409),
             (grpc.StatusCode.RESOURCE_EXHAUSTED, 429),
             (grpc.StatusCode.UNAVAILABLE, 503),
-            (grpc.StatusCode.DEADLINE_EXCEEDED, 503),
+            (grpc.StatusCode.DEADLINE_EXCEEDED, 504),
         ):
             with self.subTest(code=code):
                 self.service.calls.clear()
                 self.service.failure = code
                 response = self.post("checkout")
                 self.assertEqual(response.status_code, expected)
-                self.assertEqual(response.get_json(), {"error": "Hardware test failure"})
+                self.assertEqual(response.get_json(), {"error": "Hardware test failure" if expected < 500 else "Hardware service is unavailable. Please try again."})
                 self.assertEqual(len(self.service.calls), 2 if code == grpc.StatusCode.UNAVAILABLE else 1)
 
     def test_invalid_quantity_never_reaches_hardware(self):
@@ -184,6 +246,7 @@ class HardwareGrpcTests(unittest.TestCase):
         self.assertEqual(self.service.calls, [])
 
     def test_create_allocate_and_read_share_remote_project(self):
+        self.service.has_project_allocation = False
         body = {"projectId": "remote-only", "projectName": "Remote project",
                 "projectDesc": "Purpose", "creatorId": "other-user", "budget": 100,
                 "hardwareList": [{"hardwareId": "hw-1", "allocation": 10}]}
@@ -198,8 +261,10 @@ class HardwareGrpcTests(unittest.TestCase):
         self.assertEqual(response.json["items"][0]["quantity"], 10)
         project = self.projects.records[("DAL", "remote-only")]
         self.assertEqual(project.creator_id, "user-1")
-        self.assertEqual([call[0] for call in self.service.calls], ["AllocateHardware", "ListAllocations"])
-        self.assertEqual(self.service.calls[0][1].project_id, "remote-only")
+        self.assertEqual([call[0] for call in self.service.calls],
+                         ["ListAllocations", "AllocateHardware", "ListAllocations"])
+        self.assertEqual(self.service.calls[1][1].project_id, "remote-only")
+        self.assertEqual(self.service.calls[1][1].quantity, 10)
 
     def test_endpoint_normalizes_tls_and_local_targets(self):
         self.assertEqual(client._endpoint("https://example.test"), ("example.test:443", True))

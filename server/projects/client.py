@@ -16,7 +16,7 @@ from dotenv import load_dotenv
 from projects import projects_pb2 as messages
 from projects import projects_pb2_grpc as services
 from services import projects as projects_rest
-from projects.settings import timeout_seconds
+from projects.settings import timeout_seconds as configured_timeout_seconds
 
 load_dotenv(Path(__file__).resolve().parents[2] / ".env")
 logger = logging.getLogger(__name__)
@@ -36,11 +36,12 @@ class ProjectsServiceError(RuntimeError):
 
 _HTTP_STATUS = {
     grpc.StatusCode.INVALID_ARGUMENT: 400,
+    grpc.StatusCode.PERMISSION_DENIED: 403,
     grpc.StatusCode.FAILED_PRECONDITION: 409,
     grpc.StatusCode.NOT_FOUND: 404,
     grpc.StatusCode.ALREADY_EXISTS: 409,
-    grpc.StatusCode.PERMISSION_DENIED: 403,
     grpc.StatusCode.UNAVAILABLE: 503,
+    grpc.StatusCode.DEADLINE_EXCEEDED: 504,
     grpc.StatusCode.INTERNAL: 500,
 }
 
@@ -77,15 +78,17 @@ def _stub(target, secure):
     return services.ProjectsServiceStub(channel)
 
 
-def call(method, request):
+def call(method, request, *, timeout_seconds=None):
     value = os.getenv("PROJECTS_GRPC_TARGET", "").strip()
     if not value:
         raise ProjectsServiceError("PROJECTS_GRPC_TARGET is not configured")
     target, secure = _endpoint(value)
     try:
-        timeout = timeout_seconds()
+        timeout = configured_timeout_seconds()
     except ValueError as error:
         raise ProjectsServiceError("PROJECTS_API_TIMEOUT_SECONDS must be positive and finite") from error
+    if timeout_seconds is not None:
+        timeout = min(timeout, timeout_seconds)
     rpc = getattr(_stub(target, secure), method)
     deadline = time.monotonic() + timeout
     attempts = 2 if method in _RETRY_SAFE else 1
@@ -212,7 +215,7 @@ def leave_project(data):
     return 200, {"success": result.success, "errorMessage": result.error_message}
 
 
-def search_projects(data):
+def search_projects(data, *, timeout_seconds=None):
     req = messages.SearchProjectsRequest()
     if data.get("orgId"):
         req.org_id = data["orgId"]
@@ -220,7 +223,8 @@ def search_projects(data):
         req.project_id = data["projectId"]
     if data.get("userId"):
         req.user_id = data["userId"]
-    resp = call("SearchProjects", req)
+    options = {} if timeout_seconds is None else {"timeout_seconds": timeout_seconds}
+    resp = call("SearchProjects", req, **options)
     if data.get("orgId") and any(p.org_id != data["orgId"] for p in resp.project_list):
         raise ProjectsServiceError("Project service returned an unexpected agency", 502)
     if data.get("userId") and any(data["userId"] not in p.joined_users for p in resp.project_list):
@@ -237,9 +241,16 @@ def get_project(project_id, org_id):
     return 200, {"projectInfo": _project(resp.project_info)}
 
 
+def delete_project(data):
+    result = call("DeleteProject", messages.DeleteProjectRequest(
+        org_id=data["orgId"], project_id=data["projectId"], user_id=data["userId"],
+    ))
+    return 200, {"success": result.success, "errorMessage": result.error_message}
+
+
 def get_unit_price(data):
     resp = call("GetUnitPrice", messages.GetUnitPriceRequest(category=data["category"]))
-    return 200, {
+    result = {
         "success": True,
         "category": resp.category,
         "dataAsOf": resp.data_as_of or None,
@@ -249,6 +260,7 @@ def get_unit_price(data):
             "Texas": _source_unit_price(resp.texas),
         },
     }
+    return 200, result
 
 
 def get_department_spend(data):
@@ -285,9 +297,10 @@ def _budget_request(data):
     return {"orgId": data["orgId"], "budget": budget, "items": validated}
 
 
-def _get_budget_context_rest(data):
+def _get_budget_context_rest(data, *, timeout_seconds=None):
+    options = {} if timeout_seconds is None else {"timeout_seconds": timeout_seconds}
     try:
-        status, payload = projects_rest.call("POST", "/get_budget_context", data=data)
+        status, payload = projects_rest.call("POST", "/get_budget_context", data=data, **options)
     except projects_rest.ProjectsServiceError as error:
         raise ProjectsServiceError(str(error), error.status_code) from error
 
@@ -337,20 +350,30 @@ def _get_budget_context_rest(data):
     }
 
 
-def get_budget_context(data):
+def get_budget_context(data, *, timeout_seconds=None):
     data = _budget_request(data)
+    deadline = None if timeout_seconds is None else time.monotonic() + timeout_seconds
     if os.getenv("PROJECTS_API_BASE_URL", "").strip():
         try:
-            return _get_budget_context_rest(data)
+            # Reserve time for gRPC when the caller has a shared deadline.
+            rest_timeout = None if timeout_seconds is None else timeout_seconds / 2
+            return _get_budget_context_rest(data, timeout_seconds=rest_timeout)
         except ProjectsServiceError as error:
             if error.status_code < 500:
                 raise
             # Estimates are read-only. Retain the gRPC path during REST outages.
 
+    options = {}
+    if deadline is not None:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise ProjectsServiceError("Projects budget context timed out", 504)
+        options["timeout_seconds"] = remaining
+
     items = [messages.BudgetItem(**item) for item in data["items"]]
     resp = call("GetBudgetContext", messages.GetBudgetContextRequest(
         org_id=data["orgId"], budget=float(data["budget"]), items=items,
-    ))
+    ), **options)
     return 200, {
         "success": True,
         "orgId": resp.org_id,
@@ -392,7 +415,7 @@ def query_hardware_project(project_id, org_id):
         raise ProjectsServiceError("Project context could not be verified", 503)
     _, payload = search_projects({"projectId": project_id})
     matches = payload["projectList"]
-    if len(matches) != 1 or matches[0]["orgId"] != org_id:
+    if any(m["orgId"] != org_id for m in matches):
         raise ProjectsServiceError(
             "Equipment is unavailable for this project until its agency mapping is resolved", 409,
         )

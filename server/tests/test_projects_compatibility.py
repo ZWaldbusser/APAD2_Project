@@ -23,6 +23,15 @@ def mutation_wire_type():
 
 
 class ProjectsCompatibilityTests(unittest.TestCase):
+    def setUp(self):
+        from edge import Edge, MemoryStore
+        from unittest.mock import patch
+        self.enterContext(patch.dict(app.app.extensions, {"edge": Edge(MemoryStore())}))
+        # This fixture has no orphan Hardware reservations. Exercise the real
+        # Projects transport without reaching another external provider.
+        self.enterContext(patch("routes.projects.hardware_db.get_allocations",
+                                return_value=(200, {"items": []})))
+
     def test_unavailable_reads_retry_once_but_mutations_never_repeat_automatically(self):
         from projects_support import start_projects
         headers=authenticate(self)

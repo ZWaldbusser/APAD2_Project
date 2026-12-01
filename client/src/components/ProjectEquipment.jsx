@@ -30,7 +30,7 @@ export default function ProjectEquipment({ project }) {
           <p className="workspace-muted">Resources assigned to this project.</p>
         </div>
         <Link
-          className="workspace-button secondary"
+          className="workspace-button workspace-equipment-link"
           to={projectPath(project, "/resources")}
         >
           Manage equipment
@@ -57,14 +57,14 @@ export default function ProjectEquipment({ project }) {
             </caption>
             <thead>
               <tr>
-                <th scope="col">Hardware ID</th>
+                <th scope="col">Equipment</th>
                 <th scope="col">Allocated units</th>
               </tr>
             </thead>
             <tbody>
               {resource.value.map((row) => (
                 <tr key={row.hardware_id}>
-                  <td>{row.hardware_id}</td>
+                  <td>{row.name}</td>
                   <td>{row.allocated}</td>
                 </tr>
               ))}

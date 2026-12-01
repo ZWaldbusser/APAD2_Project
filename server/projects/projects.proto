@@ -116,20 +116,8 @@ message SearchProjectsResponse {
   repeated ProjectSummary project_list = 1;
 }
 
-// ============================================================ GetProject
-
-message GetProjectRequest {
-  string project_id = 1;  // required
-  string org_id = 2;      // required
-}
-
-// Errors: NOT_FOUND.
-message GetProjectResponse {
-  Project project_info = 1;
-}
-
 // ============================================================ DeleteProject
-// Partner capability only: the UI adapter exposes no delete route in this slice.
+// Exposed through the creator-only adapter route already merged in main.
 // Creator only; Projects releases Hardware reservations before deletion and
 // refuses deletion while hardware is checked out.
 message DeleteProjectRequest {
@@ -140,6 +128,18 @@ message DeleteProjectRequest {
 message DeleteProjectResponse {
   bool success = 1;
   string error_message = 2;
+}
+
+// ============================================================ GetProject
+
+message GetProjectRequest {
+  string project_id = 1;  // required
+  string org_id = 2;      // required
+}
+
+// Errors: NOT_FOUND.
+message GetProjectResponse {
+  Project project_info = 1;
 }
 
 // ============================================================ shared price types

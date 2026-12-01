@@ -1,4 +1,5 @@
 import { useCallback, useState } from "react";
+import Swal from "sweetalert2";
 import {
   Link,
   useLocation,
@@ -58,6 +59,50 @@ function ProjectRecord({ orgId, projectId, profile, back }) {
       });
     },
   );
+
+  const isCreator = project?.creatorId && String(project.creatorId) === profile.id;
+
+  const handleDelete = async () => {
+    const confirm = await Swal.fire({
+      icon: "warning",
+      title: "Delete Project?",
+      text: "This will permanently delete the project and release all hardware reservations. This cannot be undone.",
+      showCancelButton: true,
+      confirmButtonText: "Yes, delete",
+      confirmButtonColor: "#d33",
+    });
+    if (!confirm.isConfirmed) return;
+    try {
+      const res = await projectsApi.deleteProject({
+        orgId,
+        projectId,
+        userId: profile.id,
+      });
+      const data = await res.json();
+      if (!res.ok || data?.success !== true) {
+        await Swal.fire({
+          icon: "error",
+          title: "Error",
+          text: data.errorMessage || data.error || "Could not delete project",
+        });
+        return;
+      }
+      await Swal.fire({
+        icon: "success",
+        title: "Project Deleted",
+        text: "The project has been deleted.",
+        timer: 1500,
+        showConfirmButton: false,
+      });
+      navigate("/projects");
+    } catch {
+      await Swal.fire({
+        icon: "error",
+        title: "Connection Error",
+        text: "Could not reach server.",
+      });
+    }
+  };
 
   if (resource.status === "loading")
     return (
@@ -132,7 +177,7 @@ function ProjectRecord({ orgId, projectId, profile, back }) {
       <div className="workspace-page-heading">
         <div>
           <p className="workspace-eyebrow">
-            {agencyNames[orgId]} · {projectId}
+            {agencyNames[orgId]}
           </p>
           <h1>{project.projectName}</h1>
           <p>Project details and shared resources, in one place.</p>
@@ -147,10 +192,6 @@ function ProjectRecord({ orgId, projectId, profile, back }) {
           </p>
           <dl className="workspace-facts">
             <div>
-              <dt>Project ID</dt>
-              <dd>{projectId}</dd>
-            </div>
-            <div>
               <dt>Agency</dt>
               <dd>
                 {agencyNames[orgId]} ({orgId})
@@ -158,7 +199,7 @@ function ProjectRecord({ orgId, projectId, profile, back }) {
             </div>
             <div>
               <dt>Created by</dt>
-              <dd>{project.creatorId ?? "Not provided"}</dd>
+              <dd>{String(project.creatorId) === profile.id ? profile.name : project.creatorId ?? "Not provided"}</dd>
             </div>
             <div>
               <dt>Project budget</dt>
@@ -184,17 +225,24 @@ function ProjectRecord({ orgId, projectId, profile, back }) {
             Project members are listed by user ID.
           </p>
           <ul className="workspace-members">
-            {members.map((id) => (
-              <li key={id}>
-                <span className="workspace-avatar" aria-hidden="true">
-                  {String(id).slice(0, 1).toUpperCase()}
-                </span>
-                <span>{id}</span>
-                {String(id) === profile.id && (
-                  <span className="workspace-muted">You</span>
-                )}
-              </li>
-            ))}
+            {members.map((id) => {
+              const isYou = String(id) === profile.id;
+              return (
+                <li key={id}>
+                  <span className="workspace-avatar" aria-hidden="true">
+                    {isYou ? profile.name.slice(0, 1).toUpperCase() : (
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                        <circle cx="12" cy="8" r="4" /><path d="M4 21v-1a6 6 0 0 1 12 0v1" />
+                      </svg>
+                    )}
+                  </span>
+                  <span>{isYou ? profile.name : `Member`}</span>
+                  {isYou && (
+                    <span className="workspace-muted">You</span>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </section>
         <ProjectEquipment project={project} />
@@ -203,6 +251,11 @@ function ProjectRecord({ orgId, projectId, profile, back }) {
         <Link to={back} className="workspace-text-link">
           Back to projects
         </Link>
+        {isCreator && (
+          <button className="workspace-button secondary" style={{ color: "#d33", borderColor: "#d33" }} onClick={handleDelete}>
+            Delete project
+          </button>
+        )}
         <button
           className="workspace-button secondary"
           onClick={() => {

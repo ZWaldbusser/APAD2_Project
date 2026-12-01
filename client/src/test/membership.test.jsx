@@ -82,7 +82,7 @@ test("My projects requests the canonical membership filter and excludes other me
   });
 });
 
-test("discovery keeps the search and offers a contextual join without losing equipment access", async () => {
+test("discovery keeps search and a contextual join while equipment stays disabled for non-members", async () => {
   const user = userEvent.setup();
   render(<App />);
   await screen.findByRole("link", { name: "Library refresh" });
@@ -98,8 +98,8 @@ test("discovery keeps the search and offers a contextual join without losing equ
       .getAttribute("href"),
   ).toContain("projectId=P2&orgId=AUS");
   expect(
-    screen.getByRole("link", { name: "Manage equipment for Field operations" }),
-  ).toHaveAttribute("href", "/projects/P2/resources?orgId=AUS");
+    screen.getByRole("button", { name: "Manage equipment for Field operations" }),
+  ).toBeDisabled();
 });
 
 test.each([

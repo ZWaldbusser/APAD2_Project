@@ -97,7 +97,7 @@
 }
 .creation-optional {
   color: var(--brand-orange);
-  font-size: 0.65rem;
+  font-size: 0.8rem;
   font-weight: 700;
   letter-spacing: 0.12em;
   margin: 0 0 12px;
@@ -121,7 +121,7 @@
   font-size: 0.8rem;
 }
 .creation-hardware-row .creation-field label {
-  font-size: 0.75rem;
+  font-size: 0.8rem;
 }
 .creation-hardware-row .creation-allocated {
   color: #24653c;
@@ -230,3 +230,18 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+.availability-dialog {
+  width: min(960px, calc(100vw - 40px));
+  max-height: 85vh;
+  overflow: auto;
+  border: 1px solid #d5d9df;
+  border-radius: 14px;
+  padding: 24px;
+  color: #242832;
+}
+.availability-dialog::backdrop { background: rgb(16 24 40 / 55%); }
+.availability-heading { display: flex; justify-content: space-between; align-items: start; gap: 16px; }
+.availability-heading h2 { margin-top: 0; }
+.availability-table { overflow-x: auto; }
+.availability-table table { width: 100%; border-collapse: collapse; text-align: left; }
+.availability-table th, .availability-table td { padding: 12px; border-bottom: 1px solid #d5d9df; }

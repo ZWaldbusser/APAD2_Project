@@ -1,13 +1,18 @@
 """Browser routes for the Projects API contract (gRPC transport)."""
 
-from flask import Blueprint, jsonify, request
+import logging
+
+from flask import Blueprint, current_app, jsonify, request
 from request_scope import agency_data, json_object, reject, require_text
 from users import client as users_api
 from projects.client import (
     create_project, join_project, leave_project,
-    search_projects, get_project, get_unit_price,
-    get_department_spend, get_budget_context,
+    search_projects, get_project, delete_project,
+    get_unit_price, get_department_spend, get_budget_context,
 )
+import hardwareDatabase as hardware_db
+
+log = logging.getLogger(__name__)
 
 
 def _membership_data():
@@ -35,7 +40,10 @@ def create_blueprint(token_required):
     @token_required
     def project_detail(project_id):
         org_id = agency_data(request.args)["orgId"]
-        status, payload = get_project(project_id, org_id)
+        status, payload = current_app.extensions["edge"].read(
+            "projects", "detail", org_id, {"projectId": project_id},
+            lambda: get_project(project_id, org_id),
+        )
         return jsonify(payload), status
 
     @routes.route("/projects/create_project", methods=["POST"])
@@ -55,6 +63,11 @@ def create_blueprint(token_required):
             require_text(item, "hardwareId")
             if type(item.get("allocation")) is not int or not 0 < item["allocation"] <= 2**31 - 1:
                 reject("Each allocation must be a positive whole number")
+        _, stale = hardware_db.get_allocations(params={"project_id": data["projectId"]})
+        for alloc in stale.get("items", []):
+            if alloc.get("quantity", 0) > 0:
+                hardware_db.deallocate(alloc["hardware_id"], data["projectId"])
+
         status, payload = create_project(data)
         return jsonify(payload), status
 
@@ -70,6 +83,28 @@ def create_blueprint(token_required):
         status, payload = leave_project(_membership_data())
         return jsonify(payload), status
 
+    @routes.route("/projects/delete_project", methods=["POST"])
+    @token_required
+    def delete():
+        data = agency_data(json_object())
+        data["userId"] = request.user_id
+        require_text(data, "projectId")
+        project_id = data["projectId"]
+        org_id = data["orgId"]
+
+        _, project_data = get_project(project_id, org_id)
+        project_info = project_data.get("projectInfo", project_data)
+        if str(project_info.get("creatorId")) != str(request.user_id):
+            reject("Only the project creator can delete this project", 403)
+
+        _, alloc_data = hardware_db.get_allocations(params={"project_id": project_id})
+        for alloc in alloc_data.get("items", []):
+            if alloc.get("quantity", 0) > 0:
+                hardware_db.deallocate(alloc["hardware_id"], project_id)
+
+        status, payload = delete_project(data)
+        return jsonify(payload), status
+
     @routes.route("/projects/search_project", methods=["POST"])
     @token_required
     def search():
@@ -77,7 +112,9 @@ def create_blueprint(token_required):
         if any(data.get(key) not in (None, "") for key in ("userId", "user_id")):
             data["userId"] = request.user_id
         data.pop("user_id", None)
-        status, payload = search_projects(data)
+        status, payload = current_app.extensions["edge"].read(
+            "projects", "search", request.agency_code, data, lambda: search_projects(data),
+        )
         return jsonify(payload), status
 
     @routes.route("/get_unit_price", methods=["POST"])

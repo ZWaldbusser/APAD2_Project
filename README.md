@@ -23,11 +23,11 @@ controls have been removed. Old `VITE_USE_MOCKS`/`VITE_MOCK_DELAY_MS` settings a
 ignored. Real sign-in and MFA are required; `demo/demo` and arbitrary six-digit
 codes are no longer review credentials.
 
-The Integration summary aggregate is still unconfirmed on this branch; there is no matching
-Flask `/api/visualization` route. Its normal client reports unavailable when no
-real source is configured. `VITE_USE_VISUALIZATION_MOCKS=true` explicitly enables
-only a labelled **Sample summary metrics**. It never intercepts authentication, project
-or hardware calls and does not supply verified agency/inventory figures.
+Integration reads live summary metrics from the authenticated `GET /api/visualization`
+route. It combines the caller’s verified agency project count with shared
+Hardware inventory. If either source fails, the other can still report its
+metrics. `VITE_USE_VISUALIZATION_MOCKS=true` enables labelled sample summary
+metrics for presentations.
 
 | Browser API (Flask)                                                             | Upstream contract                  | Configuration                                                         |
 | ------------------------------------------------------------------------------- | ---------------------------------- | --------------------------------------------------------------------- |
@@ -96,15 +96,34 @@ available. Estimates use median historical unit prices for model-name matches
 or mapped procurement commodities. The panel labels category estimates and
 excludes records outside those matches. When matching procurement records
 include a supported tag, the tag preference moves matching vendors earlier
-within their budget group while keeping all results and estimates. The Users
-watchlist puts saved vendors first within the same budget and procurement-tag
-group. Hardware supplies vendor names, so Flask matches saved vendors by exact
-name with case and whitespace normalized. If the watchlist is unavailable, the
-panel still returns the budget rankings. Use **Watchlist** on a vendor
+within their budget group while keeping all results and estimates.
+Flask also calls Vendors `ListVendors` and `GetVendorRecords` with the verified
+session token. It resolves exact names with case and whitespace normalized and
+rejects ambiguous identities or records from another agency. The default order
+is budget fit, verified directory identity, lowest median unit price, then count
+of relevant historical records as a tie breaker. This is procurement evidence,
+not a reliability rating. Vendor transaction amounts are never treated as unit
+prices. History reads share a 12-second deadline, cover up to 10 candidates,
+and read at most 10 directory search pages and 5 history pages per candidate.
+Partial history and directory outages are explicitly reported.
+The Users watchlist puts saved vendors first within the same budget and
+procurement-tag group, preserving the base ranking within each group. Hardware
+supplies vendor names, so Flask matches saved vendors by exact name with case and
+whitespace normalized. If the watchlist is unavailable, the panel still returns
+the budget rankings. Use **Watchlist** on a vendor
 row to save it to your Users account or **Remove** to take it off the watchlist.
-The ranking updates immediately. Saving resolves the name through the Users
+The saved indicator and displayed order update immediately. Saving resolves the name through the Vendors
 vendor directory. Removing uses the vendor ID from the signed-in watchlist. Configure
-`VENDORS_GRPC_TARGET` if the team's deployed directory changes.
+`VENDORS_GRPC_API_BASE_URL` with the Vendors gRPC host or service URL (without an
+API path). Both Vendors methods send the Users access token in metadata as
+`authorization: Bearer <access_token>`.
+
+During project creation, out-of-stock hardware offers **See alternative vendor**.
+The dialog calls authenticated Flask `POST /api/hardware/availability` with
+`{"hardware_id":"..."}`; Flask calls Hardware `GetAvailability`. It displays up
+to 10 returned procurement records, preserving repeated vendors and distinguishing
+historical quantities/prices from current stock. Requests are cancelled when the
+dialog unmounts. Vendor lookup failures and empty results have separate messages.
 
 ## Service boundaries
 
@@ -205,6 +224,12 @@ adapter. With no REST base URL or a failed REST service call, the adapter uses
 within their deadline. Create,
 join and leave are not automatically retried.
 
+The Flask adapter sends the existing project ID unchanged for `GetProject`, for
+example `project_id="P1"` with the agency in the separate `org_id="AUS"` field.
+This includes the project lookup that loads the budget before ranking vendors.
+`GetBudgetContextRequest` itself has no project
+ID field: it receives the verified `org_id`, retrieved budget, and requested items.
+
 ## Hardware gRPC configuration
 
 `HARDWARE_API_BASE_URL_grpc` is a service host without `/api`. HTTPS and bare
@@ -244,5 +269,7 @@ Use Node.js then Python buildpacks. Configure the same server environment variab
 as local development, and leave `VITE_API_BASE_URL` empty. The root
 `heroku-postbuild` script builds React; the included `Procfile` starts
 `gunicorn server.app:app`, which serves Flask and `client/dist` together.
-The current app does not expose a MongoDB health-check route. A successful page load
-alone does not verify upstream data services; check their read-only adapter requests.
+`GET /api/health` reports Flask liveness, the selected edge snapshot store, metrics
+and circuit state. It does not establish dependency health. See
+[live-first read fallback](docs/edge-store.md) for MongoDB configuration, coverage,
+expiry policies and failure boundaries.
