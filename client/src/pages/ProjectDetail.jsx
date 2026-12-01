@@ -243,17 +243,24 @@ function ProjectRecord({ orgId, projectId, profile, back }) {
             Project members are listed by user ID.
           </p>
           <ul className="workspace-members">
-            {members.map((id) => (
-              <li key={id}>
-                <span className="workspace-avatar" aria-hidden="true">
-                  {(String(id) === profile.id ? profile.name : String(id)).slice(0, 1).toUpperCase()}
-                </span>
-                <span>{String(id) === profile.id ? profile.name : id}</span>
-                {String(id) === profile.id && (
-                  <span className="workspace-muted">You</span>
-                )}
-              </li>
-            ))}
+            {members.map((id) => {
+              const isYou = String(id) === profile.id;
+              return (
+                <li key={id}>
+                  <span className="workspace-avatar" aria-hidden="true">
+                    {isYou ? profile.name.slice(0, 1).toUpperCase() : (
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                        <circle cx="12" cy="8" r="4" /><path d="M4 21v-1a6 6 0 0 1 12 0v1" />
+                      </svg>
+                    )}
+                  </span>
+                  <span>{isYou ? profile.name : `Member`}</span>
+                  {isYou && (
+                    <span className="workspace-muted">You</span>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </section>
         <ProjectEquipment project={project} />

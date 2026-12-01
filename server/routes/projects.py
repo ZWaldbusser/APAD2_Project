@@ -44,6 +44,11 @@ def create_blueprint(token_required):
             require_text(item, "hardwareId")
             if type(item.get("allocation")) is not int or not 0 < item["allocation"] <= 2**31 - 1:
                 reject("Each allocation must be a positive whole number")
+        _, stale = hardware_db.get_allocations(params={"project_id": data["projectId"]})
+        for alloc in stale.get("items", []):
+            if alloc.get("quantity", 0) > 0:
+                hardware_db.deallocate(alloc["hardware_id"], data["projectId"])
+
         status, payload = create_project(data)
         return jsonify(payload), status
 
