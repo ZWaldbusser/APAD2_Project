@@ -12,8 +12,9 @@ const summaries = [
     orgId: "AUS",
     projectId: "P1 / north",
     projectName: "Library network refresh",
+    joined_users: ["u1"],
   },
-  { orgId: "AUS", projectId: "P2", projectName: "Field operations" },
+  { orgId: "AUS", projectId: "P2", projectName: "Field operations", joined_users: [] },
 ];
 const detail = {
   ...summaries[0],
@@ -30,7 +31,7 @@ const response = (data, status = 200) =>
 
 beforeEach(() => {
   localStorage.setItem("token", "mock-token.u1");
-  window.history.replaceState({}, "", "/projects");
+  window.history.replaceState({}, "", "/projects?view=agency");
   request.mockReset();
   request.mockImplementation(async (service, path, options) => {
     if (service === "users") return response({ user: profile });
@@ -58,7 +59,7 @@ test("opens equipment directly from the project row with both identifiers and th
   const equipment = screen.getByRole('link', { name: 'Manage equipment for Library network refresh' });
   expect(equipment).toHaveAttribute('href', '/projects/P1%20%2F%20north/resources?orgId=AUS');
   await user.click(equipment);
-  expect(await screen.findByRole('heading', { name: 'Project P1 / north' })).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: 'Manage Equipment' })).toBeInTheDocument();
   expect(await screen.findByRole('cell', { name: 'Laptops' })).toBeInTheDocument();
   expect(window.location.search).toBe('?orgId=AUS');
   expect(request).toHaveBeenCalledWith('hardware', '/api/listAllocations', { method: 'POST', body: { page: 1, size: 100, projectId: 'P1 / north' } });
@@ -98,7 +99,7 @@ test("project details read current Hardware allocations instead of embedded crea
   });
   render(<App />);
   const table = await screen.findByRole('table', { name: 'Equipment allocated to Library network refresh' });
-  expect(within(table).getByRole('cell', { name: 'HW-live' })).toBeInTheDocument();
+  expect(within(table).getByRole('cell', { name: 'Laptops' })).toBeInTheDocument();
   expect(within(table).getByRole('cell', { name: '26' })).toBeInTheDocument();
   expect(screen.queryByText('stale-hardware')).not.toBeInTheDocument();
   expect(request).toHaveBeenCalledWith('hardware', '/api/listAllocations', { method: 'POST', body: { page: 1, size: 100, projectId: 'P1 / north' } });
@@ -210,8 +211,8 @@ test("searches by name and ID, preserves both identifiers, and returns to the se
     expect.objectContaining({ body: { orgId: "AUS", projectId: null } }),
   );
   expect(
-    within(screen.getByRole("main")).queryByText("My projects"),
-  ).not.toBeInTheDocument();
+    within(screen.getByRole("main")).getByRole("link", { name: "Discover projects" }),
+  ).toHaveAttribute("aria-current", "page");
 });
 
 test.each([
@@ -358,7 +359,7 @@ test('an independent Hardware outage leaves project details visible and retries 
   const projectReads = request.mock.calls.filter(([service]) => service === 'projects').length;
   offline = false;
   await user.click(screen.getByRole('button', { name: 'Retry equipment' }));
-  expect(await screen.findByRole('cell', { name: 'HW-live' })).toBeInTheDocument();
+  expect(await screen.findByRole('cell', { name: 'Laptops' })).toBeInTheDocument();
   expect(request.mock.calls.filter(([service]) => service === 'projects')).toHaveLength(projectReads);
 });
 
@@ -371,5 +372,5 @@ test('obsolete embedded equipment metadata cannot hide valid project and current
   });
   render(<App />);
   expect(await screen.findByRole('heading', { name: detail.projectName })).toBeInTheDocument();
-  expect(await screen.findByRole('cell', { name: 'HW-live' })).toBeInTheDocument();
+  expect(await screen.findByRole('cell', { name: 'Laptops' })).toBeInTheDocument();
 });

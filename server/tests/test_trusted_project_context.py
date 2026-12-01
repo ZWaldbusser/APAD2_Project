@@ -17,11 +17,14 @@ from auth_support import authenticate
 
 class TrustedProjectContextTests(unittest.TestCase):
     def setUp(self):
+        from edge import Edge, MemoryStore
+        self.enterContext(patch.dict(app.app.extensions, {"edge": Edge(MemoryStore())}))
         self.headers = authenticate(self)
         self.http = app.app.test_client()
 
     def test_creation_uses_verified_creator(self):
-        with patch.object(projects, "call", return_value=messages.CreateProjectResponse()) as provider:
+        with patch.object(projects, "call", return_value=messages.CreateProjectResponse()) as provider, \
+             patch.object(hardware, "get_allocations", return_value=(200, {"items": []})):
             response = self.http.post(
                 "/api/projects-service/projects/create_project",
                 headers=self.headers,
@@ -284,7 +287,8 @@ class TrustedProjectContextTests(unittest.TestCase):
                 raise projects.ProjectsServiceError("Hardware is still checked out", 409)
             raise AssertionError(f"Unexpected call: {method}")
 
-        with patch.object(projects, "call", side_effect=project_call):
+        with patch.object(projects, "call", side_effect=project_call), \
+             patch.object(hardware, "get_allocations", return_value=(200, {"items": []})):
             response = self.http.post(
                 "/api/projects-service/projects/delete_project",
                 headers=self.headers,

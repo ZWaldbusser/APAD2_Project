@@ -29,20 +29,63 @@ Hardware inventory. If either source fails, the other can still report its
 metrics. `VITE_USE_VISUALIZATION_MOCKS=true` enables labelled sample summary
 metrics for presentations.
 
-| Browser API (Flask) | Upstream contract | Configuration |
-| --- | --- | --- |
-| `/api/users-service/*` | Users/MFA gRPC | `USERS_GRPC_TARGET` (default in `server/users/client.py`) |
-| POST `/api/projects-service/get_budget_context` | Projects REST with gRPC fallback | `PROJECTS_API_BASE_URL`, `PROJECTS_GRPC_TARGET` |
-| Other `/api/projects-service/*` routes | Projects gRPC, supplied proto v0.2 | `PROJECTS_GRPC_TARGET` |
-| POST `/api/hardware`, `/api/listAllocations` and existing hardware write routes | Hardware gRPC | `HARDWARE_API_BASE_URL_grpc`, `HARDWARE_API_KEY`, `HARDWARE_API_TEAM` |
+| Browser API (Flask)                                                             | Upstream contract                  | Configuration                                                         |
+| ------------------------------------------------------------------------------- | ---------------------------------- | --------------------------------------------------------------------- |
+| `/api/users-service/*`                                                          | Users/MFA gRPC                     | `USERS_GRPC_TARGET` (default in `server/users/client.py`)             |
+| POST `/api/projects-service/get_budget_context`                                 | Projects REST with gRPC fallback   | `PROJECTS_API_BASE_URL`, `PROJECTS_GRPC_TARGET`                       |
+| Other `/api/projects-service/*` routes                                          | Projects gRPC, supplied proto v0.2 | `PROJECTS_GRPC_TARGET`                                                |
+| POST `/api/hardware`, `/api/listAllocations` and existing hardware write routes | Hardware gRPC                      | `HARDWARE_API_BASE_URL_grpc`, `HARDWARE_API_KEY`, `HARDWARE_API_TEAM` |
 
-The Projects gRPC contract is `server/projects/projects.proto` v0.2.
+The Projects gRPC contract is `server/projects/projects.proto`, aligned with
+the November 22 v1.7 service, including optional membership usernames and price
+source freshness. Generated field numbers/types/presence and all nine RPC
+signatures were checked against service reflection. The schema includes
+DeleteProject, but this app exposes no delete route or button.
 For budget estimates, `server/projects/client.py` also calls the REST transport
 in `server/services/projects.py`.
 Hardware's active transport is documented in `server/hardware/hardware.proto`,
 `server/hardware/hardware_openapi.yaml` and the gRPC adapter. The root `hardware.yaml`
 describes a different REST/session interface; it is not the browser's current transport.
 Endpoint contracts do not prove credentials, reachability or end-to-end acceptance.
+
+## Projects compatibility and cold starts
+
+Set `PROJECTS_API_TIMEOUT_SECONDS=60` or higher in the private server environment.
+Both existing Projects transports enforce a 60-second minimum, including when an
+old `.env` still specifies 10. Invalid/nonfinite settings fail closed. Existing
+read-only gRPC operations retry UNAVAILABLE at most once within one shared
+transport deadline; create/join/leave are never automatically repeated.
+The existing budget HTTP-to-gRPC fallback is retained.
+
+The Procfile loads `gunicorn.conf.py`, whose worker timeout is twice the effective
+Projects budget plus 30 seconds (150 seconds at the standard setting). This avoids
+the default worker timeout interrupting a cold source or the existing budget
+fallback. Check the target platform's router/proxy deadlines separately before
+deployment. Gunicorn itself requires the deployment's supported Unix environment;
+local Flask previews do not exercise its worker lifecycle.
+
+Create, join and leave preserve the service's actual `success`/`error_message`
+as `success`/`errorMessage`; an HTTP 200 alone is not a confirmed mutation.
+The screens require `success: true` before success navigation or allocation.
+Join/leave fetch the authenticated Users profile on the server and require its
+ID and agency to match the validated token before forwarding its username.
+Browser-supplied member names and actor IDs are not trusted. If the profile is
+unavailable or inconsistent, no membership write is sent.
+
+The unit-price adapter returns `dataAsOf` exactly as supplied, or null when absent.
+It describes Austin price-source freshness, not Hardware freshness; the app does
+not invent a time zone. RPC diagnostics include method, status and UTC event time
+with bounded, credential-redacted details, without logging request bodies/tokens.
+
+To regenerate bindings with the matching development compiler:
+
+```powershell
+python -m pip install grpcio-tools==1.85.1
+python -m grpc_tools.protoc -Iserver --python_out=server --grpc_python_out=server server/projects/projects.proto
+```
+
+See [the compatibility review guide](docs/projects-compatibility-review.md) for
+before/after checks, loopback test evidence and the remaining live-delivery gates.
 
 ## Alternate vendor rankings
 
@@ -136,7 +179,27 @@ The temporary owner-approved policy restricts project operations to the verified
 agency. Omitted agency context is filled server-side; a foreign `orgId` or `org_id`
 is rejected with HTTP 403 before contacting Projects or Hardware. The creation and
 join forms show a fixed account agency. Unfiltered discovery still lists agency
-projects; the My Projects UI is separate follow-up work.
+projects. `/projects` opens My Projects using the canonical current-user filter;
+`/projects?view=agency` opens Discover Projects. Both views retain the current search.
+
+## Project membership
+
+Discover a project to open a contextual join review, or enter its ID under Join
+project and select Find project. Joining requires a matching agency/project summary
+and confirmed membership data; a missing or unavailable record cannot send a join.
+Review the project, agency and account before confirming. Leave project on the
+detail page also requires confirmation. Cancel/Escape sends no membership write;
+pending requests cannot be submitted twice or dismissed. After an uncertain or
+rejected write, Refresh membership reads current data before another attempt.
+Successful writes reload project or list membership instead of changing it optimistically.
+
+The existing Novu Inbox uses the exact canonical user ID, displays the SDK unread
+total, and explains SDK session/list/count failures with a retry. It sends no
+membership events: Projects owns notification generation. Browser identity alone
+does not establish secure subscriber authorization. Signed subscriber access (or
+an agreed equivalent), real creator/member delivery, recipient isolation and no
+creator self-event still require integration-owner confirmation and live checks.
+Automated fixture checks do not establish those gates or release readiness.
 
 Hardware allocations, checkout and returns first verify the project in the caller's
 agency. Allocation reads require a project ID. Because Hardware still stores only

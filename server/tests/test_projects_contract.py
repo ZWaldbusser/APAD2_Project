@@ -10,6 +10,19 @@ from projects import projects_pb2 as messages
 
 
 class ProjectsContractTests(unittest.TestCase):
+    def test_delete_preserves_a_provider_decline(self):
+        result = messages.DeleteProjectResponse(
+            success=False, error_message="Hardware is still checked out",
+        )
+        with patch.object(client, "call", return_value=result):
+            status, payload = client.delete_project({
+                "orgId": "AUS", "projectId": "P1", "userId": "user-1",
+            })
+        self.assertEqual(status, 200)
+        self.assertEqual(payload, {
+            "success": False, "errorMessage": "Hardware is still checked out",
+        })
+
     def test_get_project_preserves_existing_id_and_separate_agency(self):
         for agency in ("AUS", "DAL", "TEX"):
             for project_id in ("P1", "custom:id", "DAL:P1"):

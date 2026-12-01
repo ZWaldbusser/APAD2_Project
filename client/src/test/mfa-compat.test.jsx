@@ -110,7 +110,7 @@ test.each([false, true])(
     );
     await user.click(projects);
     expect(
-      await screen.findByRole("heading", { name: "No agency projects yet" }),
+      await screen.findByRole("heading", { name: "No projects joined yet" }),
     ).toBeInTheDocument();
     expect(screen.getByText("staff")).toBeInTheDocument();
     expect(localStorage.getItem("token")).toBe("final-access");
@@ -128,7 +128,7 @@ test.each([false, true])(
     expect(transport).toHaveBeenCalledWith(
       "/api/projects-service/projects/search_project",
       expect.objectContaining({
-        body: JSON.stringify({ orgId: "AUS", projectId: null }),
+        body: JSON.stringify({ orgId: "AUS", projectId: null, userId: "7" }),
         headers: expect.objectContaining({
           Authorization: "Bearer final-access",
         }),
