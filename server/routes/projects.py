@@ -9,6 +9,7 @@ from projects.client import (
     search_projects, get_project, delete_project,
     get_unit_price, get_department_spend, get_budget_context,
 )
+import hardwareDatabase as hardware_db
 
 log = logging.getLogger(__name__)
 
@@ -81,6 +82,11 @@ def create_blueprint(token_required):
         project_info = project_data.get("projectInfo", project_data)
         if str(project_info.get("creatorId")) != str(request.user_id):
             reject("Only the project creator can delete this project", 403)
+
+        _, alloc_data = hardware_db.get_allocations(params={"project_id": project_id})
+        for alloc in alloc_data.get("items", []):
+            if alloc.get("quantity", 0) > 0:
+                hardware_db.deallocate(alloc["hardware_id"], project_id)
 
         status, payload = delete_project(data)
         return jsonify(payload), status

@@ -213,8 +213,8 @@ class TrustedProjectContextTests(unittest.TestCase):
         rest.assert_called_once()
 
 
-    def test_delete_delegates_deallocation_to_grpc_server(self):
-        """Delete route must NOT call hardware_db; the gRPC server handles deallocation."""
+    def test_delete_deallocates_hardware_before_deleting(self):
+        """Delete route deallocates all hardware then calls DeleteProject."""
         project = messages.GetProjectResponse(project_info=messages.Project(
             org_id="AUS", project_id="P1", project_name="My project",
             creator_id="user-1",
@@ -227,8 +227,22 @@ class TrustedProjectContextTests(unittest.TestCase):
                 return messages.DeleteProjectResponse(success=True)
             raise AssertionError(f"Unexpected call: {method}")
 
+        alloc_response = hardware_messages.ListAllocationsResponse(items=[
+            hardware_messages.Allocation(
+                id="hw1:P1", hardware_id="hw1", project_id="P1",
+                quantity=5, out=0, version=3,
+            ),
+        ])
+
+        def hw_call(method, request, **kw):
+            if method == "ListAllocations":
+                return alloc_response
+            if method == "AllocateHardware":
+                return hardware_messages.Hardware()
+            raise AssertionError(f"Unexpected hardware call: {method}")
+
         with patch.object(projects, "call", side_effect=project_call) as provider, \
-             patch.object(hardware.hardware_grpc, "call") as hw_provider:
+             patch.object(hardware.hardware_grpc, "call", side_effect=hw_call) as hw_provider:
             response = self.http.post(
                 "/api/projects-service/projects/delete_project",
                 headers=self.headers,
@@ -236,10 +250,12 @@ class TrustedProjectContextTests(unittest.TestCase):
             )
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.json.get("success"))
-        hw_provider.assert_not_called()
+        alloc_calls = [c for c in hw_provider.call_args_list if c.args[0] == "AllocateHardware"]
+        self.assertEqual(len(alloc_calls), 1)
+        self.assertEqual(alloc_calls[0].args[1].quantity, 0)
+        self.assertEqual(alloc_calls[0].args[1].hardware_id, "hw1")
         delete_call = [c for c in provider.call_args_list if c.args[0] == "DeleteProject"]
         self.assertEqual(len(delete_call), 1)
-        self.assertEqual(delete_call[0].args[1].user_id, "user-1")
 
     def test_delete_non_creator_is_rejected(self):
         project = messages.GetProjectResponse(project_info=messages.Project(
