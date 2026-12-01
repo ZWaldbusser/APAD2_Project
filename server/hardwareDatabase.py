@@ -93,6 +93,16 @@ def set_allocation(hardware_id, project_id, data):
     return 200, _hardware_to_dict(result)
 
 
+def deallocate(hardware_id, project_id):
+    """Set a project's allocation to zero without an optimistic version check."""
+    hardware_grpc.call("AllocateHardware", messages.AllocateHardwareRequest(
+        hardware_id=hardware_id,
+        project_id=project_id,
+        quantity=0,
+        reason=f"Deallocate for project {project_id} deletion",
+    ))
+
+
 def checkout_hardware(name, quantity, project_id, user_id, hardware_id=None):
     hardware = hardware_grpc.find_hardware(name) if not hardware_id else None
     if not hardware_id and not hardware:
@@ -112,7 +122,7 @@ def checkin_hardware(name, quantity, project_id, user_id, hardware_id=None):
     if not hardware_id and not hardware:
         return False, "Hardware set not found"
     records = hardware_grpc.outstanding_checkouts(
-        hardware_id or hardware.id, project_id, user_id,
+        hardware_id or hardware.id, project_id,
     )
     # Reject an excessive return before mutating any checkout.
     if sum(record.quantity - record.returned for record in records) < quantity:

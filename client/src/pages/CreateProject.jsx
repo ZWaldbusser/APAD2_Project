@@ -458,7 +458,7 @@ function CreationForm({ profile }) {
                   <div>
                     <strong>{item.name}</strong>
                     <span>
-                      {id} · {stock(item)} unallocated units
+                      {stock(item)} unallocated units
                     </span>
                     {allocated && (
                       <span className="creation-allocated" role="status">

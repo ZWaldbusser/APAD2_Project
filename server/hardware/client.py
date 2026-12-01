@@ -110,15 +110,18 @@ def find_hardware(name):
         page += 1
 
 
-def outstanding_checkouts(hardware_id, project_id, user_id):
+def outstanding_checkouts(hardware_id, project_id, user_id=None):
     """Read all matching pages before returns change the outstanding result set."""
     records = []
     page = 1
     while True:
-        result = call("ListCheckouts", messages.ListCheckoutsRequest(
-            hardware_id=hardware_id, project_id=project_id, user_id=str(user_id),
+        req = messages.ListCheckoutsRequest(
+            hardware_id=hardware_id, project_id=project_id,
             outstanding=True, page=page, size=100,
-        ))
+        )
+        if user_id:
+            req.user_id = str(user_id)
+        result = call("ListCheckouts", req)
         records.extend(result.items)
         if not result.items or page * (result.size or 100) >= result.total:
             return records

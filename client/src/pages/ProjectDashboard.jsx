@@ -175,7 +175,7 @@ function AgencyProjects({ agency, userId }) {
                   </div>
                   <div className="workspace-project-summary">
                     <span className="workspace-eyebrow">
-                      {project.orgId} · PROJECT {project.projectId}
+                      {project.orgId} · PROJECT
                     </span>
                     <h2>
                       <Link to={projectPath(project)} state={{ returnTo }}>

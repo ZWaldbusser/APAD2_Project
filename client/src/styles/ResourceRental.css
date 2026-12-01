@@ -20,6 +20,28 @@
 .resource-summary dd { margin: 8px 0 0; font-size: 1.9rem; font-weight: 700; line-height: 1.2; }
 .resource-summary > div:last-child dd { color: var(--equipment-accent); }
 .resource-inventory { border: 1px solid #e5e1dc; border-radius: 12px; overflow: hidden; background: #fff; }
+.resource-tabs { display: flex; border-bottom: 1px solid #e5e1dc; background: #faf9f7; }
+.resource-tab {
+  flex: 1;
+  padding: 16px 24px;
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  font-size: .9rem;
+  font-weight: 600;
+  color: var(--workspace-muted);
+  cursor: pointer;
+  transition: color .15s, border-color .15s;
+}
+.resource-tab:hover { color: var(--workspace-ink); }
+.resource-tab.active {
+  color: var(--equipment-accent);
+  border-bottom-color: var(--equipment-accent);
+  background: #fff;
+}
+.resource-empty-state { padding: 48px 24px; text-align: center; }
+.resource-empty-state p { color: var(--workspace-muted); margin-bottom: 16px; }
+.resource-pool-count { font-weight: 700; color: var(--equipment-accent); }
 .resource-section-heading { padding: 22px 24px; border-bottom: 1px solid #e5e1dc; }
 .resource-section-heading h2 { margin: 0 0 4px; font-size: 1.05rem; }
 .resource-section-heading p { color: var(--workspace-muted); font-size: .85rem; }

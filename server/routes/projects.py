@@ -44,6 +44,11 @@ def create_blueprint(token_required):
             require_text(item, "hardwareId")
             if type(item.get("allocation")) is not int or not 0 < item["allocation"] <= 2**31 - 1:
                 reject("Each allocation must be a positive whole number")
+        _, stale = hardware_db.get_allocations(params={"project_id": data["projectId"]})
+        for alloc in stale.get("items", []):
+            if alloc.get("quantity", 0) > 0:
+                hardware_db.deallocate(alloc["hardware_id"], data["projectId"])
+
         status, payload = create_project(data)
         return jsonify(payload), status
 
@@ -83,28 +88,10 @@ def create_blueprint(token_required):
         if str(project_info.get("creatorId")) != str(request.user_id):
             reject("Only the project creator can delete this project", 403)
 
-        _, alloc_data = hardware_db.get_allocations({"projectId": project_id})
-        allocs = [a for a in alloc_data.get("items", []) if a.get("quantity", 0) > 0]
-        if allocs:
-            hw_versions = {}
-            hw_data = hardware_db.get_all_hardware()
-            for item in hw_data.get("items", []):
-                hw_versions[item["id"]] = item["version"]
-            for alloc in allocs:
-                hw_id = alloc["hardware_id"]
-                version = hw_versions.get(hw_id)
-                if version is None:
-                    log.warning("No hardware pool found for %s, skipping release", hw_id)
-                    continue
-                try:
-                    hardware_db.set_allocation(hw_id, project_id, {
-                        "expected_version": version,
-                        "quantity": 0,
-                        "reason": f"Project {project_id} deleted by creator",
-                    })
-                except Exception as exc:
-                    log.warning("Failed to release allocation %s for project %s: %s",
-                                hw_id, project_id, exc)
+        _, alloc_data = hardware_db.get_allocations(params={"project_id": project_id})
+        for alloc in alloc_data.get("items", []):
+            if alloc.get("quantity", 0) > 0:
+                hardware_db.deallocate(alloc["hardware_id"], project_id)
 
         status, payload = delete_project(data)
         return jsonify(payload), status
