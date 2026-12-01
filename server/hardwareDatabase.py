@@ -1,5 +1,7 @@
 """Client for the hardware microservice."""
 
+import base64
+
 from hardware import client as hardware_grpc
 from hardware import hardware_pb2 as messages
 
@@ -30,6 +32,16 @@ def _allocation_to_dict(item):
         "quantity": item.quantity,
         "out": item.out,
         "version": item.version,
+    }
+
+
+def get_hardware_qr(hardware_id):
+    result = hardware_grpc.call("GetHardwareQr", messages.GetHardwareRequest(hardware_id=hardware_id))
+    return {
+        "hardware": _hardware_to_dict(result.hardware),
+        "payload": result.payload,
+        "content_type": result.content_type,
+        "png": base64.b64encode(result.png).decode("ascii"),
     }
 
 

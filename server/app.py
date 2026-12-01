@@ -154,6 +154,12 @@ def get_hardware():
         return jsonify({"error": str(e)}), getattr(e, "status_code", 503)
 
 
+@app.route("/api/hardware/<hardware_id>/qr", methods=["GET"])
+@token_required
+def get_hardware_qr(hardware_id):
+    return jsonify(hardware_db.get_hardware_qr(hardware_id))
+
+
 @app.route("/api/hardware/checkout", methods=["POST"])
 @token_required
 def checkout_hardware():

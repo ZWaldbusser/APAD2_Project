@@ -49,6 +49,13 @@ class HardwareService(services.HardwareServiceServicer):
         self.record("AllocateHardware", request, context)
         return messages.Hardware(id=request.hardware_id, name="Monitor", version=4, reserved=request.quantity)
 
+    def GetHardwareQr(self, request, context):
+        self.record("GetHardwareQr", request, context)
+        return messages.HardwareQr(
+            hardware=messages.Hardware(id=request.hardware_id, name="Monitor", asset_tag="MON-1"),
+            payload="hardware:" + request.hardware_id, content_type="image/png", png=b"\x89PNG\r\n\x1a\n",
+        )
+
     def ListAllocations(self, request, context):
         self.record("ListAllocations", request, context)
         return messages.ListAllocationsResponse(items=[messages.Allocation(
@@ -93,6 +100,29 @@ class HardwareGrpcTests(unittest.TestCase):
 
     def post(self, action, body=None):
         return self.http.post(f"/api/hardware/{action}", headers=self.headers, json=body or self.body)
+
+    def test_qr_round_trips_bytes_and_hardware_id(self):
+        response = self.http.get("/api/hardware/hw-1/qr", headers=self.headers)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json["hardware"]["id"], "hw-1")
+        self.assertEqual(response.json["payload"], "hardware:hw-1")
+        self.assertEqual(response.json["content_type"], "image/png")
+        self.assertEqual(base64.b64decode(response.json["png"]), b"\x89PNG\r\n\x1a\n")
+        method, request, metadata = self.service.calls[0]
+        self.assertEqual(method, "GetHardwareQr")
+        self.assertEqual(request.hardware_id, "hw-1")
+        self.assertTrue(metadata["authorization"].startswith("Basic "))
+
+    def test_qr_requires_authentication(self):
+        self.assertEqual(self.http.get("/api/hardware/hw-1/qr").status_code, 401)
+        self.assertEqual(self.service.calls, [])
+
+    def test_qr_preserves_provider_errors(self):
+        for code, status in ((grpc.StatusCode.NOT_FOUND, 404), (grpc.StatusCode.UNAVAILABLE, 503)):
+            self.service.failure = code
+            response = self.http.get("/api/hardware/hw-1/qr", headers=self.headers)
+            self.assertEqual(response.status_code, status)
+            self.assertEqual(response.json, {"error": "Hardware test failure"})
 
     def test_checkout_uses_protobuf_auth_and_idempotency(self):
         response = self.post("checkout")

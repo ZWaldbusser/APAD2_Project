@@ -5,6 +5,9 @@ import { request } from "./http";
 export const listHardware = (params = {}) =>
   request("hardware", "/api/hardware", { method: "POST", body: params });
 
+export const getHardwareQr = (hardwareId) =>
+  request("hardware", `/api/hardware/${encodeURIComponent(hardwareId)}/qr`);
+
 export const listAllocations = (projectId, params = {}) =>
   request("hardware", "/api/listAllocations", {
     method: "POST",
