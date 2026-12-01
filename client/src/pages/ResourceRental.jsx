@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { hardware } from "../services";
+import HardwareQrDialog from "../components/HardwareQrDialog";
 import "../styles/ResourceRental.css";
 
 function ResourceRental() {
@@ -16,6 +17,7 @@ function ResourceRental() {
   const [success, setSuccess] = useState("");
   const [pendingAction, setPendingAction] = useState(null);
   const [activeTab, setActiveTab] = useState("equipment");
+  const [qrItem, setQrItem] = useState(null);
 
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -186,6 +188,7 @@ function ResourceRental() {
                     <th scope="col">Available</th>
                     <th scope="col">Check in</th>
                     <th scope="col">Check out</th>
+                    <th scope="col">QR code</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -236,6 +239,11 @@ function ResourceRental() {
                           </td>
                         );
                       })}
+                      <td className="resource-qr-cell" data-label="QR code">
+                        <button type="button" className="hardware-qr-button" aria-label={`Show QR code for ${hw.name}`} onClick={() => setQrItem(hw)}>
+                          QR
+                        </button>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -309,6 +317,7 @@ function ResourceRental() {
           </div>
         )}
       </section>
+      {qrItem && <HardwareQrDialog key={qrItem.hardware_id} item={qrItem} onClose={() => setQrItem(null)} />}
     </main>
   );
 }
