@@ -1,9 +1,31 @@
 """Client for the hardware microservice."""
 
 import base64
+import math
 
 from hardware import client as hardware_grpc
 from hardware import hardware_pb2 as messages
+
+
+def get_availability(hardware_id):
+    result = hardware_grpc.call("GetAvailability", messages.GetHardwareRequest(hardware_id=hardware_id))
+    if (result.hardware.id != hardware_id or not result.hardware.name.strip()
+            or result.availability not in {"available", "unavailable"}):
+        raise hardware_grpc.HardwareServiceError("Hardware availability could not be verified", 502)
+    alternatives = []
+    for item in result.alternatives[:10]:
+        row = {key: getattr(item, key) for key in (
+            "source_unit", "vendor", "commodity", "department", "business_line", "category",
+        )}
+        for key in ("quantity", "unit_price", "payment_amount", "monthly_charges"):
+            value = getattr(item, key)
+            row[key] = value if item.HasField(key) and math.isfinite(value) and value >= 0 else None
+        alternatives.append(row)
+    return {
+        "hardware": _hardware_to_dict(result.hardware), "availability": result.availability,
+        "alternatives": alternatives if result.availability == "unavailable" else [],
+        "alternative_lookup_status": result.alternative_lookup_status,
+    }
 
 def _hardware_to_dict(item):
     return {

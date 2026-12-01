@@ -118,10 +118,12 @@ def vendor_rankings():
     quantity = data.get("quantity")
     if type(quantity) is not int or not 0 < quantity <= 2**31 - 1:
         reject("Quantity must be a positive whole number up to 2147483647")
-    return jsonify(get_vendor_rankings(
+    response = jsonify(get_vendor_rankings(
         data["projectId"], request.agency_code, request.user_id,
         data["hardwareId"], quantity, access_token=request.access_token,
     ))
+    response.cache_control.no_store = True
+    return response
 
 
 @app.route("/api/integration/vendor-watchlist", methods=["POST", "DELETE"])
@@ -158,6 +160,16 @@ def get_hardware():
 @token_required
 def get_hardware_qr(hardware_id):
     return jsonify(hardware_db.get_hardware_qr(hardware_id))
+
+
+@app.route("/api/hardware/availability", methods=["POST"])
+@token_required
+def get_hardware_availability():
+    data = agency_data(json_object())
+    require_text(data, "hardware_id")
+    response = jsonify(hardware_db.get_availability(data["hardware_id"]))
+    response.cache_control.no_store = True
+    return response
 
 
 @app.route("/api/hardware/checkout", methods=["POST"])

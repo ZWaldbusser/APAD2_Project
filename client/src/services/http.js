@@ -29,7 +29,7 @@ function handleUnauthorized(res) {
  * @returns {Promise<Response>}
  */
 export async function request(service, path, options = {}) {
-  const { method = "GET", body, auth = true, headers = {} } = options;
+  const { method = "GET", body, auth = true, headers = {}, signal } = options;
   const token = getToken();
 
   const baseUrl = SERVICE_URLS[service];
@@ -38,6 +38,7 @@ export async function request(service, path, options = {}) {
     `${baseUrl}${service === "projects" ? "/api/projects-service" : ""}${path}`,
     {
       method,
+      ...(signal && { signal }),
       headers: {
         "Content-Type": "application/json",
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -47,7 +48,7 @@ export async function request(service, path, options = {}) {
     },
   );
 
-  if (auth && service === "users") handleUnauthorized(res);
+  if (auth) handleUnauthorized(res);
   if (res.ok && (service === "hardware" || service === "projects")) {
     try {
       const payload = await res.clone().json();

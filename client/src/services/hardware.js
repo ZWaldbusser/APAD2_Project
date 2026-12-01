@@ -8,6 +8,11 @@ export const listHardware = (params = {}) =>
 export const getHardwareQr = (hardwareId) =>
   request("hardware", `/api/hardware/${encodeURIComponent(hardwareId)}/qr`);
 
+export const getAvailability = (hardwareId, signal) =>
+  request("hardware", "/api/hardware/availability", {
+    method: "POST", body: { hardware_id: hardwareId }, ...(signal && { signal }),
+  });
+
 export const listAllocations = (projectId, params = {}) =>
   request("hardware", "/api/listAllocations", {
     method: "POST",

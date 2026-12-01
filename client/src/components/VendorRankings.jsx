@@ -122,9 +122,11 @@ function RankingResult({ result, preferredVendors, onWatchlistUpdate }) {
           {result.watchlistUnavailable && (
             <p role="status">Saved vendor preferences could not be loaded.</p>
           )}
+          {result.directoryIncomplete && <p role="status">Vendor directory history is incomplete or temporarily unavailable. Some candidates could not be verified.</p>}
           {rankedVendors.length > 0 && (
             <>
               <h4>Ranked vendors</h4>
+              {result.rankingMethod && <p>{result.rankingMethod}</p>}
               <p>
                 Estimates use historical unit prices, assumed to be USD per requested unit.
                 Category estimates can include different models and configurations.
@@ -136,9 +138,14 @@ function RankingResult({ result, preferredVendors, onWatchlistUpdate }) {
                     <div className="vendor-ranked-row">
                       <div>
                         <strong>{vendor.vendor}</strong>
+                        {vendor.directoryStatus && <span className="vendor-price">
+                          {vendor.directoryStatus === "verified"
+                            ? `Directory verified · ${vendor.relevantRecordCount} relevant historical records${vendor.historyComplete ? "" : " (partial history)"}`
+                            : `Directory: ${vendor.directoryStatus.replaceAll("_", " ")}`}
+                        </span>}
                         {vendor.recommended && (
                           <span className="vendor-recommended">
-                            {vendor.priceBasis === "category" ? "Lowest in-budget estimate" : "Recommended"}
+                            {vendor.directoryStatus === "verified" ? "Directory-verified recommendation" : vendor.priceBasis === "category" ? "Lowest in-budget estimate" : "Recommended"}
                           </span>
                         )}
                         <span className="vendor-price">{unitCurrency.format(vendor.unitPrice)} median historical unit price</span>

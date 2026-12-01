@@ -36,6 +36,9 @@ class VendorRankingTests(unittest.TestCase):
         self.hardware_call = self.enterContext(patch.object(
             vendor_rankings.hardware_client, "call",
         ))
+        self.directory_evidence = self.enterContext(patch.object(
+            vendor_rankings, "ranking_evidence", return_value=({}, False),
+        ))
         self.watchlist_call = self.enterContext(patch.object(
             vendor_rankings.users, "call",
             return_value=user_messages.ListWatchlistResponse(agency_code="AUS"),
@@ -119,6 +122,23 @@ class VendorRankingTests(unittest.TestCase):
         self.assertEqual(result["excludedRecordCount"], 1)
         self.assertEqual(result["procurementTags"], [])
         self.assertEqual(self.hardware_call.call_args.args[1].hardware_id, "H1")
+        project_request = self.project_call.call_args_list[0].args[1]
+        self.assertEqual((project_request.org_id, project_request.project_id), ("AUS", "P1"))
+
+    def test_directory_evidence_affects_ranking_independently_of_saves(self):
+        for name, price in (("Unknown", 20), ("Verified", 30), ("Experienced", 30)):
+            self.availability.alternatives.add(vendor=name, commodity="Desktop PC", unit_price=price)
+        self.directory_evidence.return_value = ({
+            "unknown": {"directoryStatus": "not_found"},
+            "verified": {"directoryStatus": "verified", "vendorId": "v1", "relevantRecordCount": 1, "historyComplete": True},
+            "experienced": {"directoryStatus": "verified", "vendorId": "v2", "relevantRecordCount": 5, "historyComplete": True},
+        }, False)
+        result = self.compare().json
+        self.assertEqual([r["vendor"] for r in result["rankedVendors"]], ["Experienced", "Verified", "Unknown"])
+        self.assertTrue(result["rankedVendors"][0]["recommended"])
+        self.assertEqual(result["rankedVendors"][0]["estimatedTotal"], "300.00")
+        self.assertFalse(result["directoryIncomplete"])
+        self.directory_evidence.assert_called_once_with("test", "AUS", ["Unknown", "Verified", "Experienced"], ["Desktop PC", "", "Desktop Computers"])
 
     def test_uses_server_commodity_prices_without_a_projects_benchmark(self):
         self.availability.hardware.name = "ThinkSystem ST250 V3 Tower Server"

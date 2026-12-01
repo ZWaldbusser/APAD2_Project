@@ -10,6 +10,7 @@ beforeEach(() => {
 
 test("Overview uses its configured endpoint unless its separate sample option is enabled", async () => {
   vi.stubEnv("VITE_USE_VISUALIZATION_MOCKS", "false");
+  vi.stubEnv("VITE_VISUALIZATION_URL", "https://upstream.example");
   const expected = new Response(
     JSON.stringify({ metrics: [], hardware: [], pipelines: [] }),
   );
